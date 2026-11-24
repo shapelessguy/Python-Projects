@@ -61,6 +61,8 @@ namespace Timer
             };
             Controls.Add(display);
             Controls.Add(notes);
+            notes.GotFocus += (_, _) => notes.BackColor = Surface;
+            notes.LostFocus += (_, _) => notes.BackColor = started ? Bg : Surface;
             LayoutControls();
 
             tick = new System.Windows.Forms.Timer(components) { Interval = 100 };
@@ -122,8 +124,14 @@ namespace Timer
             base.OnMouseDown(e);
             if (e.Button != MouseButtons.Left) return;
             if (CloseRect.Contains(e.Location)) { Close(); return; }
+            DragWindow(this);
+        }
+
+        /// <summary>Hands the mouse to Windows as if it were on the title bar: the window follows it.</summary>
+        internal static void DragWindow(Form form)
+        {
             ReleaseCapture();
-            SendMessage(Handle, 0xA1 /* WM_NCLBUTTONDOWN */, (IntPtr)2 /* HTCAPTION */, IntPtr.Zero);
+            SendMessage(form.Handle, 0xA1 /* WM_NCLBUTTONDOWN */, (IntPtr)2 /* HTCAPTION */, IntPtr.Zero);
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
@@ -178,25 +186,18 @@ namespace Timer
             }
 
             var box = new Rectangle(pad, LogicalToDeviceUnits(146), ClientSize.Width - 2 * pad, LogicalToDeviceUnits(32));
-            if (!started)
+            if (!started || notes.Focused)
             {
-                // The label's field
+                // The label's field (while running, only while it is being edited)
                 using var path = Rounded(box, LogicalToDeviceUnits(7));
                 using var fill = new SolidBrush(Surface);
                 using var pen = new Pen(notes.Focused ? Accent : Line);
                 g.FillPath(fill, path);
                 g.DrawPath(pen, path);
             }
-            else
+            if (started)
             {
-                // The label, then how much is left as a bar
-                if (notes.Text.Length > 0)
-                    using (var f = new Font("Segoe UI", 10.5F))
-                    using (var b = new SolidBrush(TextColor))
-                    {
-                        var fmt = new StringFormat { Alignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
-                        g.DrawString(notes.Text, f, b, new RectangleF(box.X, box.Y - LogicalToDeviceUnits(4), box.Width, box.Height), fmt);
-                    }
+                // How much is left, as a bar
                 var bar = new Rectangle(pad, ClientSize.Height - LogicalToDeviceUnits(18), ClientSize.Width - 2 * pad, LogicalToDeviceUnits(4));
                 using (var track = new SolidBrush(Surface)) using (var p = Rounded(bar, bar.Height / 2)) g.FillPath(track, p);
                 double left = alerting ? 0 : Math.Clamp((end - DateTime.Now).TotalMilliseconds / total.TotalMilliseconds, 0, 1);
@@ -234,6 +235,11 @@ namespace Timer
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
+            if (started && notes.Focused && keyData is Keys.Enter or Keys.Escape)
+            {
+                display.Focus();  // done editing the label: the timer keeps running
+                return true;
+            }
             if (keyData == Keys.Escape) { Close(); return true; }
             if (keyData == Keys.Enter && !started) { Start(); return true; }
             return base.ProcessCmdKey(ref msg, keyData);
@@ -253,7 +259,9 @@ namespace Timer
             started = true;
             total = t;
             end = DateTime.Now + t;
-            notes.Visible = false;
+            notes.TextAlign = HorizontalAlignment.Center;
+            notes.PlaceholderText = "";  // running: no hint, the label is just clickable
+            notes.BackColor = Bg;
             display.Running = true;
             display.Focus();
             tick.Start();
@@ -409,11 +417,33 @@ namespace Timer
             return 2;
         }
 
+        Point? pressedAt;
+
         protected override void OnMouseDown(MouseEventArgs e)
         {
             base.OnMouseDown(e);
             Focus();
+            if (e.Button != MouseButtons.Left) return;
+            pressedAt = e.Location;
             if (!running) Select(FieldAt(e.Location));
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            // Pressed and moved a few pixels: a drag of the window, not a click on a field
+            if (pressedAt is Point p && e.Button == MouseButtons.Left &&
+                Math.Abs(e.X - p.X) + Math.Abs(e.Y - p.Y) > LogicalToDeviceUnits(4) && FindForm() is Form form)
+            {
+                pressedAt = null;
+                TimerWin.DragWindow(form);
+            }
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            pressedAt = null;
         }
 
         protected override void OnMouseWheel(MouseEventArgs e)

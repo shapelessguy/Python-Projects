@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("KeyboardHotkeys")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Release")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+3766b62e2c8b53f296ac574c3caffe06d3578cc2")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+fb3300cbe52d3f3294140822c2af2182970c5426")]
 [assembly: System.Reflection.AssemblyProductAttribute("KeyboardHotkeys")]
 [assembly: System.Reflection.AssemblyTitleAttribute("KeyboardHotkeys")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
