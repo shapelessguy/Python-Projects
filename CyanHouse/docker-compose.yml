@@ -25,8 +25,8 @@ services:
       - /etc/letsencrypt:/etc/letsencrypt
       - ./docker/certbot/www:/var/www/certbot
       # The LAN name's certificate is proved over DNS (a TXT record set
-      # through DuckDNS) — the hook, and the token it reads from secrets.json.
-      - ./docker/certbot-hooks/duckdns_hook.py:/hooks/duckdns_hook.py:ro
+      # through dynv6) — the hook, and the token it reads from secrets.json.
+      - ./docker/certbot-hooks/dynv6_hook.py:/hooks/dynv6_hook.py:ro
       - ./secrets.json:/cyanhouse/secrets.json:ro
     # Renewal only — the first certificate must exist before this stack starts
     # (see docker/README.md). Checks twice a day; certbot no-ops until the
@@ -153,7 +153,7 @@ services:
     restart: unless-stopped
     environment:
       - TZ=Europe/Berlin
-      - WEBUI_URL=https://webui.cyanhouselan.duckdns.org
+      - WEBUI_URL=https://webui.cyanhouselan.v6.navy
     ports:
       - "127.0.0.1:3000:8080"
     volumes:

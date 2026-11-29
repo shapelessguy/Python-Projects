@@ -1,8 +1,8 @@
 {
   "WEB_PORT": "5173",
   "API_PORT": "18000",
-  "PUBLIC_HOST": "xxx.duckdns.org",
-  "LAN_HOST": "xxx-lan.duckdns.org",
+  "PUBLIC_HOST": "xxx.v6.navy",
+  "LAN_HOST": "xxx-lan.v6.navy",
   "DATA_DIR": "",
   "USERS_FILE": "",
   "CONTROLS_FN_HOST": "xxx.xxx.xxx.xxx",

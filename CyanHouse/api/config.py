@@ -226,7 +226,7 @@ API_PORT = int(os.environ.get("API_PORT", "8000"))
 WEB_PORT = int(os.environ.get("WEB_PORT", "5173"))
 # The site's name from outside.
 PUBLIC_HOST = os.environ.get("PUBLIC_HOST", "").strip()
-# The name the site goes by at home: a DuckDNS name set to this machine's LAN
+# The name the site goes by at home: a dynv6 name set to this machine's LAN
 # address, served by nginx with its own certificate (DEPLOY.md).
 LAN_HOST = os.environ.get("LAN_HOST", "").strip()
 
@@ -286,15 +286,13 @@ MEDIA_DRIVE_INTERVAL = int(os.environ.get("MEDIA_DRIVE_INTERVAL", "10"))
 
 # ── public address ─────────────────────────────────────────────────────────
 # api/services/public_ip.py keeps two things pointing at the home connection
-# when its address changes: the DuckDNS name (PUBLIC_HOST) and the address
+# when its address changes: the dynv6 name (PUBLIC_HOST) and the address
 # Plex hands its apps. The address is asked of the router over UPnP, not of
 # a "what is my IP" site: this machine's own traffic leaves through NordVPN,
 # so any site would answer with the VPN's address.
-DUCKDNS_TOKEN = os.environ.get("DUCKDNS_TOKEN", "").strip()
-# The DuckDNS name to update, without ".duckdns.org"; by default taken from
-# PUBLIC_HOST when that is a duckdns.org name.
-DUCKDNS_DOMAIN = os.environ.get("DUCKDNS_DOMAIN", "").strip() or (
-    PUBLIC_HOST.removesuffix(".duckdns.org") if PUBLIC_HOST.endswith(".duckdns.org") else "")
+DYNV6_TOKEN = os.environ.get("DYNV6_TOKEN", "").strip()
+# The dynv6 name to update; PUBLIC_HOST unless set.
+DYNV6_HOST = os.environ.get("DYNV6_HOST", "").strip() or PUBLIC_HOST
 # The router's UPnP control endpoint (a FRITZ!Box answers on port 49000).
 ROUTER_UPNP_URL = os.environ.get("ROUTER_UPNP_URL", "http://192.168.178.1:49000").strip().rstrip("/")
 PUBLIC_IP_INTERVAL = int(os.environ.get("PUBLIC_IP_INTERVAL", "60"))

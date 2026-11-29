@@ -2,7 +2,7 @@
 
 The home IP changes now and then. Two things have to follow it:
 
-- the DuckDNS name (PUBLIC_HOST), which is how CyanHouse, Plex and the rest
+- the dynv6 name (PUBLIC_HOST), which is how CyanHouse, Plex and the rest
   are reached from outside;
 - the address Plex hands its apps. Plex would normally work that out by
   itself, but it asks plex.tv, and this machine's traffic leaves through
@@ -14,7 +14,7 @@ than of an "what is my IP" site, for the same reason: any site would see the
 VPN. Nothing is changed when the router cannot be asked — better to leave an
 address as it is than to replace it with a wrong one.
 
-Carried over from RoomServer's trackIp_utils.py, which did the DuckDNS half
+Carried over from RoomServer's trackIp_utils.py, which did the DNS half
 by asking api.ipify.org — fine on a machine without a VPN, not on this one.
 """
 import re
@@ -23,7 +23,7 @@ import time
 
 import requests
 
-from api.config import DUCKDNS_DOMAIN, DUCKDNS_TOKEN, PUBLIC_IP_INTERVAL, ROUTER_UPNP_URL
+from api.config import DYNV6_HOST, DYNV6_TOKEN, PUBLIC_IP_INTERVAL, ROUTER_UPNP_URL
 from api.services import plex
 
 _SOAP = (
@@ -38,7 +38,7 @@ _IPV4 = re.compile(r"^\d{1,3}(\.\d{1,3}){3}$")
 _lock = threading.Lock()
 _started = False
 # What was last pushed where, so each is only told when the address moves.
-_state: dict = {"ip": None, "duckdns": None, "plex": None, "checked": None, "error": ""}
+_state: dict = {"ip": None, "dynv6": None, "plex": None, "checked": None, "error": ""}
 
 
 def router_ip() -> str:
@@ -61,19 +61,19 @@ def router_ip() -> str:
     return ip
 
 
-def update_duckdns(ip: str) -> None:
-    """Point the DuckDNS name at `ip`. The address is passed explicitly:
-    left out, DuckDNS would take it from the request — the VPN's again."""
-    r = requests.get("https://www.duckdns.org/update",
-                     params={"domains": DUCKDNS_DOMAIN, "token": DUCKDNS_TOKEN, "ip": ip},
+def update_dynv6(ip: str) -> None:
+    """Point the dynv6 name at `ip`. The address is passed explicitly:
+    left out (or "auto"), dynv6 would take it from the request — the VPN's
+    again."""
+    r = requests.get("https://dynv6.com/api/update",
+                     params={"hostname": DYNV6_HOST, "token": DYNV6_TOKEN, "ipv4": ip},
                      timeout=15)
-    r.raise_for_status()
-    if r.text.strip() != "OK":
-        raise RuntimeError(f"DuckDNS refused the update ({r.text.strip() or 'no answer'})")
+    if not r.ok or not r.text.strip().startswith("addresses"):
+        raise RuntimeError(f"dynv6 refused the update ({r.text.strip() or r.status_code})")
 
 
 def check() -> dict:
-    """Ask the router once and bring DuckDNS and Plex up to date."""
+    """Ask the router once and bring dynv6 and Plex up to date."""
     problems = []
     try:
         ip = router_ip()
@@ -84,13 +84,13 @@ def check() -> dict:
         if ip != _state["ip"]:
             print(f"public_ip: home address is {ip}")
             _state["ip"] = ip
-        if DUCKDNS_TOKEN and DUCKDNS_DOMAIN and _state["duckdns"] != ip:
+        if DYNV6_TOKEN and DYNV6_HOST and _state["dynv6"] != ip:
             try:
-                update_duckdns(ip)
-                _state["duckdns"] = ip
-                print(f"public_ip: {DUCKDNS_DOMAIN}.duckdns.org -> {ip}")
+                update_dynv6(ip)
+                _state["dynv6"] = ip
+                print(f"public_ip: {DYNV6_HOST} -> {ip}")
             except Exception as e:
-                problems.append(f"duckdns: {e}")
+                problems.append(f"dynv6: {e}")
         if _state["plex"] != ip:
             try:
                 url = plex.set_public_address(ip)

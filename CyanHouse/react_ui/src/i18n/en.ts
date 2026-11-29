@@ -1071,7 +1071,7 @@ export const en = {
   srv_no_extract_folder: "no extraction folder configured (extract_to in config.json)",
   srv_extract_into_itself: "the tracks are extracted from somewhere else into this folder",
   srv_ip_none: "the router has no public address right now ({ip})",
-  srv_duckdns: "DuckDNS refused the update ({e})",
+  srv_dynv6: "dynv6 refused the update ({e})",
   // WEATHER VARIABLES (Environment > Historical; by the server's variable key)
   wv_temperature_c: "Air Temp",
   wvd_temperature_c: "Air temperature at 2m above ground",

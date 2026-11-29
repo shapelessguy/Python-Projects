@@ -1062,7 +1062,7 @@ export const de: Dict = {
   srv_no_extract_folder: "kein Extraktionsordner eingerichtet (extract_to in config.json)",
   srv_extract_into_itself: "in diesen Ordner wird aus anderen Ordnern extrahiert",
   srv_ip_none: "der Router hat gerade keine öffentliche Adresse ({ip})",
-  srv_duckdns: "DuckDNS hat die Aktualisierung abgelehnt ({e})",
+  srv_dynv6: "dynv6 hat die Aktualisierung abgelehnt ({e})",
   // WEATHER VARIABLES (Environment > Historical; by the server's variable key)
   wv_temperature_c: "Lufttemp.",
   wvd_temperature_c: "Lufttemperatur in 2 m Höhe",

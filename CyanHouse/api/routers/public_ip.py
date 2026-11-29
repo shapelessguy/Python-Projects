@@ -1,4 +1,4 @@
-"""Public address — keeps DuckDNS and Plex pointed at the home connection.
+"""Public address — keeps dynv6 and Plex pointed at the home connection.
 
 The work is a background loop (api/services/public_ip.py) started by
 ``init()``; the route only reports what it last saw, for checking on it.
