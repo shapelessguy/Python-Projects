@@ -140,3 +140,21 @@ services:
           propagation: rslave
       - ./docker/pyload-overrides/svc-pyload-run:/etc/s6-overlay/s6-rc.d/svc-pyload/run:ro
       - ./docker/pyload-overrides/move_to_complete.sh:/config/scripts/archive_processed/move_to_complete.sh:ro
+
+  # Open WebUI: a chat with language models (OpenRouter, set in its own
+  # admin settings), at its own name, webui.<LAN_HOST> — it cannot be served
+  # under a path such as /webui, since its frontend always asks for /api,
+  # /_app and /ws from the root of the host. Published on the loopback only,
+  # for nginx; it keeps its own accounts (the first to sign up is the admin)
+  # and everything else in docker/open-webui/data.
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:main
+    container_name: cyanhouse-open-webui
+    restart: unless-stopped
+    environment:
+      - TZ=Europe/Berlin
+      - WEBUI_URL=https://webui.cyanhouselan.duckdns.org
+    ports:
+      - "127.0.0.1:3000:8080"
+    volumes:
+      - ./docker/open-webui/data:/app/backend/data

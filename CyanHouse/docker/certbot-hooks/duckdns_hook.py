@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """certbot's DNS-01 hook for a duckdns.org name: proves the name is ours by
 putting certbot's token in its TXT record, through DuckDNS's update API.
-Used for LAN_HOST, whose address is on the LAN, so Let's Encrypt cannot
-reach it over HTTP the way it does PUBLIC_HOST.
+Used for LAN_HOST and the names under it (WEBUI_HOST), whose address is
+on the LAN, so Let's Encrypt cannot reach them over HTTP the way it does
+PUBLIC_HOST.
 
     --manual-auth-hook /hooks/duckdns_hook.py
     --manual-cleanup-hook "/hooks/duckdns_hook.py clean"
@@ -26,7 +27,9 @@ WAIT = 60
 def main() -> None:
     clean = sys.argv[1:] == ["clean"]
     token = json.load(open(SECRETS, encoding="utf-8"))["DUCKDNS_TOKEN"]
-    domain = os.environ["CERTBOT_DOMAIN"].removesuffix(".duckdns.org")
+    # DuckDNS knows only the name itself: a name under it, such as
+    # webui.<LAN_HOST>, answers with that name's records, TXT too.
+    domain = os.environ["CERTBOT_DOMAIN"].removesuffix(".duckdns.org").split(".")[-1]
     query = {"domains": domain, "token": token, "txt": os.environ.get("CERTBOT_VALIDATION", "")}
     if clean:
         query["clear"] = "true"
