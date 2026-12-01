@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, Column, ColType, MonthData, useVersionPoll } from "../api";
 import { ColumnManager } from "./ColumnManager";
 import { FinancePanel } from "./FinancePanel";
+import { BalancesView } from "./BalancesView";
 import { Icon } from "./icons";
 import { IconPick } from "./IconPick";
 import { readCookie, writeCookie } from "../cookies";
@@ -61,11 +62,13 @@ function loadView(): ViewMode {
 
 type Draft = Record<string, Record<string, unknown>>;
 
-type PersonalTab = "tables" | "finance";
+type PersonalTab = "tables" | "finance" | "balances";
 const TAB_COOKIE = "personal_tab";
-const TABS: { key: PersonalTab; icon: string; label: "personal_tab_tables" | "personal_tab_finance" }[] = [
+const TABS: { key: PersonalTab; icon: string; label: "personal_tab_tables" | "personal_tab_finance" | "personal_tab_balances" }[] = [
   { key: "tables", icon: "📋", label: "personal_tab_tables" },
   { key: "finance", icon: "💶", label: "personal_tab_finance" },
+  // The LLM balances: only with permissions.balances.
+  { key: "balances", icon: "🪙", label: "personal_tab_balances" },
 ];
 
 /** Personal's sections, as tabs over them in the Media panel's style (its
@@ -74,8 +77,17 @@ const TABS: { key: PersonalTab; icon: string; label: "personal_tab_tables" | "pe
 export function PersonalPanel() {
   const { t } = useT();
   const narrow = usePhone();
-  const [tab, setTabState] = useState<PersonalTab>(() =>
-    readCookie(TAB_COOKIE) === "finance" ? "finance" : "tables");
+  const [tab, setTabState] = useState<PersonalTab>(() => {
+    const c = readCookie(TAB_COOKIE);
+    return c === "finance" || c === "balances" ? c : "tables";
+  });
+  const [mayBalances, setMayBalances] = useState(false);
+  useEffect(() => {
+    api.me().then((me) => setMayBalances(!!me.permissions?.balances)).catch(() => {});
+  }, []);
+  const tabs = TABS.filter((x) => x.key !== "balances" || mayBalances);
+  // Remembered from when it was allowed, or not known to be yet: the table.
+  const shown: PersonalTab = tab === "balances" && !mayBalances ? "tables" : tab;
   const setTab = (v: PersonalTab) => { setTabState(v); writeCookie(TAB_COOKIE, v); };
   const [tabMenu, setTabMenu] = useState(false);
   // The right end of the tab row, where the shown section puts its own buttons.
@@ -91,7 +103,7 @@ export function PersonalPanel() {
     return () => document.removeEventListener("pointerdown", down);
   }, [tabMenu]);
   useEffect(() => { if (!narrow) setTabMenu(false); }, [narrow]);
-  const cur = TABS.find((x) => x.key === tab)!;
+  const cur = tabs.find((x) => x.key === shown)!;
 
   return (
     <div className="personal-shell">
@@ -105,8 +117,8 @@ export function PersonalPanel() {
           </button>
         )}
         <div className={"mv-tabstrip" + (narrow && tabMenu ? " open" : "")}>
-          {TABS.map((x) => (
-            <button key={x.key} className={tab === x.key ? "active" : ""}
+          {tabs.map((x) => (
+            <button key={x.key} className={shown === x.key ? "active" : ""}
                     onClick={() => { setTab(x.key); setTabMenu(false); }}>
               <span className="mv-tabicon" aria-hidden>{x.icon}</span>
               <span className="mv-tablabel">{t(x.label)}</span>
@@ -115,7 +127,9 @@ export function PersonalPanel() {
         </div>
         <div className="personal-tab-tools" ref={setToolsSlot} />
       </div>
-      {tab === "tables" ? <PersonalTables /> : <FinancePanel toolsSlot={toolsSlot} />}
+      {shown === "tables" ? <PersonalTables />
+        : shown === "finance" ? <FinancePanel toolsSlot={toolsSlot} />
+        : <BalancesView toolsSlot={toolsSlot} />}
     </div>
   );
 }

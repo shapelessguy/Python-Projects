@@ -24,7 +24,7 @@ import time
 import requests
 
 from api.config import DYNV6_HOST, DYNV6_TOKEN, PUBLIC_IP_INTERVAL, ROUTER_UPNP_URL
-from api.services import plex
+from api.services import balances, plex
 
 _SOAP = (
     '<?xml version="1.0"?>'
@@ -118,6 +118,12 @@ def _loop() -> None:
             check()
         except Exception as e:  # never let the thread die
             print(f"public_ip: {e.__class__.__name__}: {e}")
+        # The LLM balances ride along: they want asking about as often, and
+        # a thread of their own would only sleep beside this one.
+        try:
+            balances.check()
+        except Exception as e:
+            print(f"balances: {e.__class__.__name__}: {e}")
         time.sleep(max(15, PUBLIC_IP_INTERVAL))
 
 

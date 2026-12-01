@@ -234,6 +234,43 @@ export interface Versions {
   stocks: number;
   /** Per user: any finance change, or the daily job writing forecasts. */
   finance: number;
+  /** Moves when a figure of the LLM balances changes (checked every minute). */
+  balances: number;
+}
+
+/** One provider in /api/balances: its figures once asked, and the last
+ *  error (its figures then stay the last good ones). */
+interface BalanceSource {
+  configured: boolean;
+  /** Unix seconds of the last attempt; null: not asked yet. */
+  checked: number | null;
+  error: string;
+}
+
+/** A ChatGPT plan's usage window, as ChatMock last saw it. */
+export interface PlanWindow {
+  used_percent: number;
+  window_minutes: number;
+  /** Unix seconds. */
+  resets_at: number;
+}
+
+/** [unix seconds, value], oldest first. */
+export type BalancePoint = [number, number];
+
+export interface Balances {
+  /** The last answers. */
+  now: {
+    openrouter: BalanceSource & { total_usd?: number; used_usd?: number; balance_usd?: number };
+    nanogpt: BalanceSource & { balance_usd?: number };
+    /** No money here: how much of the plan's windows is used, as of
+     *  `captured_at` (unix seconds of the request ChatMock last relayed). */
+    chatgpt: BalanceSource & { captured_at?: number; windows?: PlanWindow[] };
+  };
+  /** Per provider, per figure (balance_usd, used_usd, used_pct_<window minutes>). */
+  series: Record<"openrouter" | "nanogpt" | "chatgpt", Record<string, BalancePoint[]>>;
+  /** Some of it was made up by scripts/simulate_balances.py. */
+  simulated: boolean;
 }
 
 // null = every panel (the default, unrestricted); otherwise the explicit
@@ -789,6 +826,7 @@ export const api = {
   financeDelete: (kind: FinKind, id: number) =>
     f(`/api/finance/${kind}/${id}`, { method: "DELETE" }).then(j<FinSnapshot>),
   me: () => f("/api/me").then(j<Me>),
+  balances: (days: number) => f(`/api/balances?days=${days}`).then(j<Balances>),
   setPassword: (password: string) =>
     f("/api/password", { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ password }) })
       .then(j<{ has_password: boolean }>),
@@ -1161,7 +1199,7 @@ export function follow<T>(
  *  the last to leave stops it. Each panel picks the counters it cares about
  *  and refetches when those move. */
 const versionStore = {
-  value: { diary: 0, weather: 0, food: 0, forecast: 0, calendar: 0, prep: 0, stocks: 0, finance: 0 } as Versions,
+  value: { diary: 0, weather: 0, food: 0, forecast: 0, calendar: 0, prep: 0, stocks: 0, finance: 0, balances: 0 } as Versions,
   listeners: new Set<(v: Versions) => void>(),
   stop: null as AbortController | null,
 };

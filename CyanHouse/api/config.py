@@ -117,6 +117,16 @@ OPENROUTER_KEY = os.environ.get("OPENROUTER_KEY", "").strip()
 OPENROUTER_MODEL = os.environ.get("LLM_FOOD_MODEL", "openai/gpt-4o-mini").strip()
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
+# NanoGPT — another OpenAI-compatible LLM provider, with its own balance.
+NANOGPT_KEY = os.environ.get("NANOGPT_KEY", "").strip()
+# The LLM balances' history (api/services/balances.py), for Personal's
+# Balances tab charts.
+BALANCES_DB = Path(os.environ.get("BALANCES_DB", API_DATA_DIR / "balances.db"))
+# Where the ChatMock container (docker-compose.yml) keeps the ChatGPT plan's
+# usage as the last answer through it reported.
+CHATMOCK_LIMITS_FILE = Path(os.environ.get(
+    "CHATMOCK_LIMITS_FILE", PROJECT_DIR / "docker" / "chatmock" / "data" / "usage_limits.json"))
+
 # ── calendar service (self-contained: own DB) — no external account, local only
 CALENDAR_DB = Path(os.environ.get("CALENDAR_DB", API_DATA_DIR / "calendar.db"))
 
