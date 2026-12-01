@@ -158,3 +158,26 @@ services:
       - "127.0.0.1:3000:8080"
     volumes:
       - ./docker/open-webui/data:/app/backend/data
+
+  # ChatMock: an OpenAI-compatible API (/v1) on the ChatGPT account's own
+  # plan, through the Codex sign-in. Open WebUI reaches it as
+  # http://chatmock:8000/v1 on the compose network; it is published on the
+  # loopback only, as port 8010 (8000 is for development), for scripts on
+  # this machine. Every request needs, as its bearer token, the users.json
+  # token of a user in CHATMOCK_USERS (checked by docker/chatmock/serve.py).
+  # The sign-in (auth.json, refreshed by ChatMock itself) lives in
+  # docker/chatmock/data.
+  chatmock:
+    build: ./docker/chatmock
+    image: cyanhouse-chatmock
+    container_name: cyanhouse-chatmock
+    restart: unless-stopped
+    user: "1000:1000"
+    environment:
+      - TZ=Europe/Berlin
+      - CHATMOCK_USERS=cyanpc
+    ports:
+      - "127.0.0.1:8010:8000"
+    volumes:
+      - ./docker/chatmock/data:/data
+      - /home/claudio/Documents/users.json:/users.json:ro
