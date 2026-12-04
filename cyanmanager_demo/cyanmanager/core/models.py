@@ -258,14 +258,6 @@ class AppDefinition:
     def from_dict(cls, name: str, d: dict) -> "AppDefinition":
         known = {"match", "launch", "startup", "name", "placement"}
         launch = {k: LaunchSpec.from_dict(v) for k, v in d.get("launch", {}).items()}
-        for os_key, m in d.get("match", {}).items():   # saved when the matcher had process / command line
-            spec = launch.setdefault(os_key, LaunchSpec())
-            if m.get("process") and not spec.process:
-                spec.process = m["process"]
-            if m.get("cmdline_contains") and not spec.command:
-                spec.command = ["python" if os_key == "windows" else "python3", *m["cmdline_contains"].split()]
-            if spec.empty and not spec.process:
-                del launch[os_key]
         return cls(
             name=name,
             match={k: Matcher.from_dict(v) for k, v in d.get("match", {}).items()},

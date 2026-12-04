@@ -3,11 +3,10 @@ implements these; the core never imports a platform, it is handed a `Platform`.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Mapping, Protocol, Sequence
+from typing import Any, Callable, Mapping, Protocol, Sequence
 
-from .keys import Chord
 from .models import DesktopState, Display, InstalledApp, LaunchSpec, ProcessInfo, Rect, WindowInfo, WindowState
 
 
@@ -26,7 +25,7 @@ class DesktopBackend(Protocol):
                    activate: bool = False, desktop_ids: Sequence[str] | None = None,
                    on_top: bool | None = None) -> None:
         """Give a window this geometry (logical pixels, frame included), state, desktops and/or
-        on-top flag (kept above the others: KWin's keep above, Windows' HWND_TOPMOST).
+        on-top flag (kept above the other windows).
         None leaves that part alone (state: normal if a rect is given); desktop_ids [] = all desktops."""
         ...
 
@@ -53,6 +52,25 @@ class ProcessBackend(Protocol):
         ...
 
 
+class ProgramRules(Protocol):
+    """How this OS names files and programs, for telling a program's runs apart (program.py):
+    the core compares paths and commands only through these."""
+
+    def base_name(self, path: str) -> str:
+        """A file's name as process names are compared (folder dropped, and whatever this OS
+        ignores in a program's name: its case, an extension)."""
+        ...
+
+    def same_path(self, a: str, b: str) -> bool: ...
+
+    def is_absolute(self, path: str) -> bool: ...
+
+    def entry_command(self, command: str) -> list[str]:
+        """The command an installed entry runs (InstalledApp.command), as words; [] if it does
+        not say (the entry is then told by what its windows report)."""
+        ...
+
+
 class Launcher(Protocol):
     """Starts programs: an installed entry (InstalledApp.id) or a command line."""
 
@@ -67,25 +85,8 @@ class AppCatalog(Protocol):
     def list_installed(self) -> Sequence[InstalledApp]: ...
 
 
-class HotkeyBackend(Protocol):
-    """Global key chords: how they are taken from the OS is the platform's business
-    (a shortcut service, a keyboard hook, a helper program)."""
-
-    def bind(self, chords: Mapping[str, Chord], labels: Mapping[str, str],
-             on_press: Callable[[str], None]) -> Mapping[str, str | None]:
-        """Hold exactly these chords (id -> chord), letting go of any other held before.
-        labels: id -> what it does, for the OS's own shortcut lists. on_press(id) is called
-        on each press, from any thread. Returns id -> None if held, else why not."""
-        ...
-
-    def release(self) -> None:
-        """Let go of every chord (on exit: the keys must work again without us)."""
-        ...
-
-
 class IconProvider(Protocol):
-    """A program's icon, as the OS shows it: from its desktop entry and icon theme (KDE),
-    from the exe or the Start menu entry (Windows)."""
+    """A program's icon, as the OS shows it."""
 
     def icon(self, app_id: str = "", exe: str = "", size: int = 48) -> tuple[bytes, str] | None:
         """(image bytes, MIME type), or None if there is none."""
@@ -94,12 +95,16 @@ class IconProvider(Protocol):
 
 @dataclass(frozen=True)
 class Platform:
-    key: str                  # "linux" or "windows": selects AppDefinition.match/launch
-    name: str                 # which backend: "linux_kde", "windows", "fake"
+    key: str                  # the profile's key for this OS: selects AppDefinition.match/launch
+    name: str                 # which backend
     desktop: DesktopBackend
     processes: ProcessBackend
     catalog: AppCatalog
     config_dir: Path
-    hotkeys: HotkeyBackend | None = None   # None: no global hotkeys here
+    rules: ProgramRules
+    upgrade_profile: Callable[[dict], dict] | None = None   # a profile file as read -> as this version keeps it
+    # each service's OS part, by the service's name ({"Hotkeys": <its HotkeyBackend>}): the
+    # service defines what it needs (cyanmanager/services/<name>), the platform provides it
+    backends: Mapping[str, Any] = field(default_factory=dict)
     icons: IconProvider | None = None
     launcher: Launcher | None = None

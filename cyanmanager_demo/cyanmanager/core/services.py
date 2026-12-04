@@ -1,8 +1,7 @@
-"""Services: the parts of CyanManager that keep running (hotkeys now; later CyanHouse,
-the devices, the audio stream...), as the old CyanManager's threads.
+"""Services: the parts of CyanManager that keep running, as the old CyanManager's threads.
 
-A service is anything with a name, start(), stop() and `running`; its logic lives
-where it belongs (hotkeys.py for the hotkeys), this only decides when it runs.
+A service is anything with a name, start(), stop() and `running`; it lives in
+cyanmanager/services/<name>/ and is registered from there: this only decides when it runs.
 The profile says which are on ("services": {"Hotkeys": {"enabled": true}}); a
 service the profile does not mention runs if it is on by default. On a profile
 switch, or an on/off from the page, the running set is brought in line.
@@ -120,6 +119,9 @@ class ServiceManager:
             self._stop(s)
             if self._active and self.enabled(name) and s.available is None:
                 self._start(s)
+
+    def all(self) -> list[Service]:
+        return list(self._services.values())
 
     def describe(self) -> list[dict]:
         out = []

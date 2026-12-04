@@ -1,6 +1,7 @@
 import json
 
-from cyanmanager.core.migrate import link_installed, upgrade_app
+from cyanmanager.core.linking import link_installed
+from cyanmanager.platform.windows.legacy import upgrade_app, upgrade_profile
 from cyanmanager.core.models import AppDefinition, InstalledApp
 from cyanmanager.core.store import ProfileStore
 
@@ -45,8 +46,16 @@ def test_old_profile_file_read_as_is(tmp_path):
     (tmp_path / "configurations").mkdir()
     (tmp_path / "configurations" / "EVA.json").write_text(json.dumps({"applications": OLD, "hotkeys": [1]}))
     (tmp_path / "profile.txt").write_text("EVA\n")
-    store = ProfileStore(tmp_path)
+    store = ProfileStore(tmp_path, upgrade_profile)
     assert store.profile == "EVA" and [a.name for a in store.list_apps()] == ["AndroidSync", "Thunderbird", "Whatsapp"]
     store.put_apps([])
     saved = json.loads((tmp_path / "configurations" / "EVA.json").read_text())
     assert saved["hotkeys"] == [1] and "match" in saved["applications"]["Thunderbird"]
+
+
+def test_a_matcher_that_held_the_program_gives_it_to_launch():
+    e = upgrade_app({"match": {"windows": {"process": "x.exe", "cmdline_contains": "sync.py phone", "title": "a"},
+                               "linux": {"cmdline_contains": "sync.py phone"}}})
+    a = AppDefinition.from_dict("S", e)
+    assert a.launch["windows"].process == "x.exe" and a.launch["windows"].command == ["python", "sync.py", "phone"]
+    assert a.launch["linux"].command == ["python3", "sync.py", "phone"] and a.match["windows"].title == "a"

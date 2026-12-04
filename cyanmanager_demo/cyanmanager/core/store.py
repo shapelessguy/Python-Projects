@@ -1,8 +1,9 @@
 """Profiles: JSON files in <config_dir>/configurations, the current one named in
-<config_dir>/profile.txt (the layout of the Windows CyanManager: its profiles can be
-copied in as they are, their applications are converted when read).
+<config_dir>/profile.txt (the layout of the old CyanManager: its profiles can be
+copied in as they are, the platform's `upgrade_profile` converting them when read).
 
-A profile holds the applications (and, later, services, hotkeys and placement).
+A profile holds the applications with their placement, which services run, and each
+service's own part (section / put_section: "hotkeys"...).
 Top-level keys this version does not know are kept and written back, so an
 older CyanManager never drops what a newer one saved.
 """
@@ -15,8 +16,6 @@ import threading
 from pathlib import Path
 from typing import Any, Callable
 
-from .hotkeys import Binding, upgrade_hotkey
-from .migrate import upgrade_app
 from .models import AppDefinition
 
 DEFAULT_PROFILE = "default"
@@ -34,8 +33,10 @@ def _atomic_write(path: Path, text: str) -> None:
 
 
 class ProfileStore:
-    def __init__(self, config_dir: Path):
+    def __init__(self, config_dir: Path, upgrade: Callable[[dict], dict] | None = None):
+        """upgrade: a profile file as read -> as this version keeps it (older formats)."""
         self.config_dir = Path(config_dir)
+        self._upgrade = upgrade
         self.profiles_dir = self.config_dir / "configurations"
         self.current_file = self.config_dir / "profile.txt"
         self._lock = threading.RLock()
@@ -64,8 +65,9 @@ class ProfileStore:
         if not path.exists():
             return {"applications": {}}
         data = json.loads(path.read_text(encoding="utf-8"))
-        data["applications"] = {n: upgrade_app(e) for n, e in data.get("applications", {}).items()}
-        data["hotkeys"] = [upgrade_hotkey(h) for h in data.get("hotkeys", [])]
+        if self._upgrade is not None:
+            data = self._upgrade(data)
+        data.setdefault("applications", {})
         return data
 
     def _save(self) -> None:
@@ -145,15 +147,17 @@ class ProfileStore:
             self._save()
             return True
 
-    # ------------------------------------------------------------ hotkeys
+    # ------------------------------------------------------------ a service's own part
 
-    def list_hotkeys(self) -> list[Binding]:
+    def section(self, key: str, default: Any = None) -> Any:
+        """A top-level part of the profile, as saved (a service keeps its settings in one:
+        "hotkeys"...). A copy: change it with put_section."""
         with self._lock:
-            return [Binding.from_dict(h) for h in self._data.get("hotkeys", []) if isinstance(h, dict)]
+            return json.loads(json.dumps(self._data.get(key, default)))
 
-    def put_hotkeys(self, bindings: list[Binding]) -> None:
+    def put_section(self, key: str, value: Any) -> None:
         with self._lock:
-            self._data["hotkeys"] = [b.to_dict() for b in bindings]
+            self._data[key] = value
             self._save()
 
     # ------------------------------------------------------------ services

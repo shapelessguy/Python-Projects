@@ -7,10 +7,9 @@ import time
 
 from .models import (AppDefinition, AppPlacement, Display, InstalledApp, LaunchSpec, Rect, ScanResult, WindowInfo,
                      WindowState)
-from .hotkeys import HotkeyService
 from .services import ServiceManager
 from .layout import capture, desktops_needed, plan
-from .migrate import link_installed
+from .linking import link_installed
 from .placement import place
 from .ports import Platform
 from .scanner import scan as scan_apps, suggest_app, take_snapshot
@@ -24,14 +23,12 @@ class CyanManager:
 
     def __init__(self, platform: Platform, store: ProfileStore | None = None):
         self.platform = platform
-        self.store = store or ProfileStore(platform.config_dir)
+        self.store = store or ProfileStore(platform.config_dir, platform.upgrade_profile)
         self._catalog: list[InstalledApp] = []
         self._catalog_at = 0.0
         self._catalog_lock = threading.Lock()
         self._icons: dict[tuple[str, str, int], tuple[bytes, str] | None] = {}
-        self.hotkeys = HotkeyService(self, platform.hotkeys)
-        self.services = ServiceManager(self)   # started by whoever stays running (serve)
-        self.services.register(self.hotkeys)
+        self.services = ServiceManager(self)   # filled by cyanmanager.services.install (build.py)
 
     # ------------------------------------------------------------ scanning
 
@@ -265,7 +262,7 @@ class CyanManager:
             raise ProfileError(f"no open window {window_id!r}")
         proc = next((p for p in snap.processes if p.pid == win.pid), None)
         taken = {a.name for a in self.store.list_apps()}
-        app = suggest_app(self.platform.key, win, proc, self._installed_for(win.app_id), taken)
+        app = suggest_app(self.platform.key, self.platform.rules, win, proc, self._installed_for(win.app_id), taken)
         if name:
             if name in taken:
                 raise ProfileError(f"an application named {name!r} already exists")

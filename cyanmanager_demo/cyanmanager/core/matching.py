@@ -7,6 +7,7 @@ from __future__ import annotations
 import re
 
 from .models import AppDefinition, InstalledApp, LaunchSpec, Matcher, ProcessInfo, WindowInfo
+from .ports import ProgramRules
 from .program import Program, program_of, runs
 
 
@@ -23,7 +24,8 @@ def title_ok(m: Matcher, title: str) -> bool:
         return False
 
 
-def programs(apps: list[AppDefinition], os_key: str, exec_lines: dict[str, str] | None = None) -> dict[str, Program]:
+def programs(apps: list[AppDefinition], os_key: str, rules: ProgramRules,
+             exec_lines: dict[str, str] | None = None) -> dict[str, Program]:
     """Each application's program; `exec_lines`: installed app id or name (casefolded) -> its command.
     Without a program of its own, the installed entry its app id names (what Start runs then)."""
     exec_lines = exec_lines or {}
@@ -32,16 +34,15 @@ def programs(apps: list[AppDefinition], os_key: str, exec_lines: dict[str, str] 
         spec = a.launcher(os_key)
         if spec.empty and not spec.process and a.matcher(os_key).app_id.casefold() in exec_lines:
             spec = LaunchSpec(entry=a.matcher(os_key).app_id)
-        out[a.name] = program_of(spec, os_key, exec_lines.get(spec.entry.casefold(), ""))
+        out[a.name] = program_of(spec, rules, exec_lines.get(spec.entry.casefold(), ""))
     return out
 
 
 def window_ids(apps: list[AppDefinition], os_key: str, installed: list[InstalledApp] | None = None) -> dict[str, set[str]]:
     """The app ids (casefolded) each application's windows report. An installed app's `id`
-    is what its windows report as their app_id (the platform's contract: a desktop entry,
-    an AppUserModelID...), so an application whose program is an installed app claims
+    is what its windows report as their app_id (the platform's contract), so an application whose program is an installed app claims
     that app's windows with nothing more; the matcher's own app_id adds to it.
-    The program's entry may be written by id or by name (a Start menu name)."""
+    The program's entry may be written by id or by name."""
     by_name = {i.name.casefold(): i.id for i in installed or ()}
     out = {}
     for a in apps:
@@ -57,11 +58,11 @@ def window_ids(apps: list[AppDefinition], os_key: str, installed: list[Installed
     return out
 
 
-def program_pids(progs: dict[str, Program], processes: list[ProcessInfo], os_key: str) -> dict[str, set[int]]:
+def program_pids(progs: dict[str, Program], processes: list[ProcessInfo], rules: ProgramRules) -> dict[str, set[int]]:
     """Each application's processes: the runs of its program, and what they started (a
     process goes to the application of its nearest ancestor that is a run, if that run
     is of one application only)."""
-    direct = {name: {p.pid for p in processes if runs(prog, p, os_key)} if not prog.empty else set()
+    direct = {name: {p.pid for p in processes if runs(prog, p, rules)} if not prog.empty else set()
               for name, prog in progs.items()}
     runs_of: dict[int, list[str]] = {}
     for name, ps in direct.items():

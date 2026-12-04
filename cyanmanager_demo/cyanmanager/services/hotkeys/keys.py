@@ -1,9 +1,7 @@
 """Key chords, by name, the same on every OS: "Ctrl+Alt+Num6", "Meta+F1", "VolumeUp".
 
 A profile stores chords as these strings; each platform turns a name into its own
-key code (Qt keys for KDE, virtual-key codes for Windows). WINDOWS_VK is here and
-not in the Windows backend because the old profiles stored those codes: reading
-them is the core's job, on any OS.
+key code.
 """
 from __future__ import annotations
 
@@ -61,30 +59,3 @@ class Chord:
     def slug(self) -> str:
         """A name for it made of [a-z0-9_]: an id the OS can store."""
         return str(self).lower().replace("+", "_")
-
-
-# The Windows virtual-key code of each key (NumEnter has none of its own: it is Enter).
-WINDOWS_VK: dict[str, int] = {
-    **{chr(c): c for c in range(ord("A"), ord("Z") + 1)},
-    **{str(n): 0x30 + n for n in range(10)},
-    **{f"F{n}": 0x6F + n for n in range(1, 25)},
-    **{f"Num{n}": 0x60 + n for n in range(10)},
-    "NumMultiply": 0x6A, "NumAdd": 0x6B, "NumSubtract": 0x6D, "NumDecimal": 0x6E, "NumDivide": 0x6F,
-    "Space": 0x20, "Enter": 0x0D, "Tab": 0x09, "Escape": 0x1B, "Backspace": 0x08, "Insert": 0x2D,
-    "Delete": 0x2E, "Home": 0x24, "End": 0x23, "PageUp": 0x21, "PageDown": 0x22,
-    "Left": 0x25, "Up": 0x26, "Right": 0x27, "Down": 0x28, "Print": 0x2C, "Pause": 0x13, "ScrollLock": 0x91,
-    "VolumeMute": 0xAD, "VolumeDown": 0xAE, "VolumeUp": 0xAF,
-    "MediaNext": 0xB0, "MediaPrevious": 0xB1, "MediaStop": 0xB2, "MediaPlay": 0xB3,
-    "Semicolon": 0xBA, "Equal": 0xBB, "Comma": 0xBC, "Minus": 0xBD, "Period": 0xBE, "Slash": 0xBF,
-    "Backquote": 0xC0, "BracketLeft": 0xDB, "Backslash": 0xDC, "BracketRight": 0xDD, "Quote": 0xDE,
-}
-_VK_NAME = {vk: name for name, vk in WINDOWS_VK.items()}
-# RegisterHotKey's modifier bits
-WINDOWS_MOD = {"Alt": 1, "Ctrl": 2, "Shift": 4, "Meta": 8}
-
-
-def from_windows(vk: int, mods: int) -> Chord:
-    name = _VK_NAME.get(int(vk))
-    if name is None:
-        raise ChordError(f"no key for Windows virtual-key code {vk}")
-    return Chord(name, frozenset(m for m, bit in WINDOWS_MOD.items() if int(mods) & bit))

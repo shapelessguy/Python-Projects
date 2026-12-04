@@ -12,6 +12,7 @@ dependencies = [
     "fastapi>=0.110",
     "uvicorn>=0.29",
     "dbus-next>=0.2.3; sys_platform == 'linux'",
+    "pyvda>=0.5; sys_platform == 'win32'",
 ]
 
 [project.optional-dependencies]
@@ -29,3 +30,4 @@ filterwarnings = ["ignore::DeprecationWarning"]
 
 [tool.setuptools.package-data]
 "cyanmanager.api" = ["static/*"]
+"cyanmanager.platform.windows" = ["pnp.ids"]

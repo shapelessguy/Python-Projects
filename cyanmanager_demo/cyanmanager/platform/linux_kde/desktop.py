@@ -2,11 +2,11 @@
 from __future__ import annotations
 
 import json
-import re
 import subprocess
 import time
 
 from cyanmanager.core.models import DesktopState, Display, Rect, VirtualDesktop, WindowInfo, WindowState
+from ..common.displays import display_id
 from .kwin import KWinBridge
 
 SET_WINDOW_JS = r"""
@@ -76,13 +76,6 @@ __report({
   current: String(workspace.currentDesktop.id),
 });
 """
-
-
-def display_id(manufacturer: str, model: str, serial: str, connector: str) -> str:
-    """Stable across ports and OSes when the monitor reports who it is (EDID)."""
-    parts = [p for p in (manufacturer, model, serial) if p]
-    raw = "-".join(parts) if parts else connector
-    return re.sub(r"[^a-z0-9]+", "-", raw.lower()).strip("-")
 
 
 class KdeDesktop:

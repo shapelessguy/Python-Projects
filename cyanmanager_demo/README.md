@@ -7,18 +7,22 @@ same program runs on Fedora (KDE Plasma) and on Windows.
 
 ```
 cyanmanager/
-  core/        what CyanManager does: models, profiles, matching, scanning. No OS library may be
-               imported here (tests/test_core_is_portable.py fails if one is).
-    ports.py   what the core needs from an OS (DesktopBackend, ProcessBackend, AppCatalog)
+  core/        what CyanManager does: models, profiles, matching, scanning, hotkeys, services.
+               It knows no OS: no OS library is imported and no OS is named in its code
+               (tests/test_core_is_portable.py fails otherwise).
+    ports.py   what the core needs from an OS (DesktopBackend, ProcessBackend, AppCatalog,
+               ProgramRules, HotkeyBackend, IconProvider, Launcher)
   platform/    how each OS does it; picked once at startup (platform/__init__.py)
-    linux_kde/ KWin scripts over D-Bus (windows, screens), desktop entries (installed apps)
-    common/    what is the same on every OS (processes through psutil)
+    linux_kde/ KWin scripts over D-Bus (windows, screens), desktop entries (installed apps),
+               kglobalaccel (hotkeys)
+    windows/   Win32 through ctypes (windows, screens, hotkeys, icons), pyvda (virtual desktops),
+               the Start menu (installed apps); legacy.py reads the old CyanManager's profiles
+    common/    what is shared: processes through psutil, path rules, display ids, PNG
     fake.py    a made-up desktop for tests and for machines with no backend
   api/         the web API (FastAPI)
 ```
 
-Going from Linux to Windows means writing `platform/windows/`; the core and the profiles do not
-change. A profile describes each application per OS (`match.linux`, `match.windows`, `launch.…`),
+The core and the profiles are the same on both OSes. A profile describes each application per OS (`match.linux`, `match.windows`, `launch.…`),
 so one profile serves both machines.
 
 ## Run
@@ -33,14 +37,24 @@ python3 -m venv --system-site-packages .venv
 .venv/bin/python -m pytest
 ```
 
-Profiles are in `~/.config/cyanmanager/profiles/` (`CYANMANAGER_CONFIG` to use another folder,
+On Windows the same commands, with `py -m venv .venv` and `.venv\Scripts\python`; the backend is
+written but not yet tried on a Windows PC.
+
+Profiles are in `configurations/` here, the one in use named in `profile.txt` (`CYANMANAGER_CONFIG` to use another folder,
 `CYANMANAGER_PLATFORM=fake` to run without touching the desktop).
 
 ## Displays
 
 A display's id comes from the monitor itself (maker, model, serial), so it does not change when
 the cable moves to another port or the PC boots another OS. Identical monitors that report the
-same serial are numbered left to right (`…-1`, `…-2`).
+same serial are numbered left to right (`…-1`, `…-2`). Windows reads the monitor's EDID from the
+registry and names its maker through the same list KWin uses (`platform/windows/pnp.ids`, from
+hwdata), so a screen has the same id on both OSes.
+
+A profile is in logical pixels. Windows works in physical ones: the Windows backend divides what
+is inside a scaled screen by its scale, keeping the screen's own corner, so a layout relative to
+a screen means the same on both. A scaled screen then looks smaller than the room it takes, with a
+gap after it on the map.
 
 ## Hotkeys
 
@@ -48,15 +62,16 @@ The logic is in the core: `core/keys.py` names keys the same on every OS
 ("Ctrl+Alt+Num6"), `core/actions.py` is what a hotkey can do (the old functions
 come back there under their old names), `core/hotkeys.py` keeps the OS holding
 exactly the profile's chords and runs a press on a worker thread. Old profiles'
-hotkeys (Windows virtual-key codes) are read as they are.
+hotkeys (Windows virtual-key codes) are read as they are (`platform/windows/legacy.py`).
 
 How a chord is taken from the OS is the platform's `HotkeyBackend`:
 
 - **linux_kde**: KDE's own shortcut service (kglobalaccel, over D-Bus), no helper
   program; they show in System Settings › Shortcuts › CyanManager. A key KDE
   already uses is left to KDE ("taken"). They are let go when CyanManager exits.
-- **windows** (to write): `RegisterHotKey` on a thread of its own, or the old
-  KeyboardHotkeys.exe — either way the core does not change.
+- **windows**: `RegisterHotKey` on a thread of its own, no helper program (the old
+  KeyboardHotkeys.exe is not needed). A chord another program holds is "taken";
+  a few Win+ chords belong to the shell and cannot be had.
 
 Hotkeys run as a service (below); `python -m cyanmanager hotkeys` / `actions` list them.
 

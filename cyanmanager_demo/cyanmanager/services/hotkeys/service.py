@@ -1,6 +1,6 @@
 """Hotkeys: which key chord runs which action. The logic is all here; how a chord is
 grabbed from the OS (a global-shortcut service, a hook, an external program) is the
-platform's HotkeyBackend.
+platform's "Hotkeys" backend (port.py). The bindings are the profile's "hotkeys" section.
 
 The profile is the truth: on start, and on every change of the profile's hotkeys,
 the backend is told to grab exactly the chords of the enabled bindings whose action
@@ -15,12 +15,15 @@ import threading
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from .actions import Action, default_actions
-from .keys import Chord, ChordError, from_windows
+from cyanmanager.core.actions import Action, default_actions
+from .keys import Chord, ChordError
 
 if TYPE_CHECKING:
-    from .manager import CyanManager
-    from .ports import HotkeyBackend
+    from cyanmanager.core.manager import CyanManager
+    from .port import HotkeyBackend
+
+NAME = "Hotkeys"
+SECTION = "hotkeys"
 
 log = logging.getLogger(__name__)
 
@@ -49,17 +52,6 @@ class Binding:
                    enabled=bool(d.get("enabled", True)))
 
 
-def upgrade_hotkey(entry: dict) -> dict:
-    """An old profile's {key: <virtual-key code>, modifiers: <bits>, function} as a binding."""
-    if not isinstance(entry, dict) or "function" not in entry or "keys" in entry:
-        return entry
-    try:
-        keys = str(from_windows(entry.get("key", 0), entry.get("modifiers", 0)))
-    except (ChordError, TypeError, ValueError):
-        keys = f"VK{entry.get('key')}"     # shown as invalid, to be set again
-    return Binding(keys=keys, action=str(entry["function"])).to_dict()
-
-
 # A binding's state, as the page shows it.
 ACTIVE, OFF, STOPPED, BAD_KEYS, NO_ACTION, BAD_ARGS, TAKEN = (
     "active", "off", "stopped", "bad_keys", "no_action", "bad_args", "taken")
@@ -67,7 +59,7 @@ ACTIVE, OFF, STOPPED, BAD_KEYS, NO_ACTION, BAD_ARGS, TAKEN = (
 
 class HotkeyService:
     """The hotkeys, as a service (services.py): start() grabs the profile's chords."""
-    name = "Hotkeys"
+    name = NAME
     description = "Global key chords that run actions, also when the page is closed."
     default_enabled = True
 
@@ -169,7 +161,7 @@ class HotkeyService:
         return out
 
     def _do_sync(self) -> None:
-        bindings = self.cm.store.list_hotkeys()
+        bindings = self.bindings()
         snapshot = [b.to_dict() for b in bindings]
         if snapshot == self._synced:
             return
@@ -194,6 +186,16 @@ class HotkeyService:
                 self.last = {"keys": b.keys, "action": b.action, "error": str(e)}
 
     # ------------------------------------------------------------ the page's side
+
+    def add_routes(self, app) -> None:
+        from .api import add_routes
+        add_routes(app, self)
+
+    def bindings(self) -> list[Binding]:
+        return [Binding.from_dict(h) for h in self.cm.store.section(SECTION, []) or [] if isinstance(h, dict)]
+
+    def put_bindings(self, bindings: list[Binding]) -> None:
+        self.cm.store.put_section(SECTION, [b.to_dict() for b in bindings])
 
     def run(self, action: str, args: dict | None = None) -> Any:
         a = self.actions.get(action)
@@ -229,7 +231,7 @@ class HotkeyService:
 
     def describe(self) -> list[dict]:
         out = []
-        for b in self.cm.store.list_hotkeys():
+        for b in self.bindings():
             state, detail = self.status(b)
             out.append({**b.to_dict(), "status": state, "detail": detail})
         return out

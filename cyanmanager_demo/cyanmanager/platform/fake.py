@@ -12,6 +12,9 @@ from pathlib import Path
 from cyanmanager.core.models import (DesktopState, Display, InstalledApp, ProcessInfo, Rect, VirtualDesktop,
                                      WindowInfo, WindowState)
 from cyanmanager.core.ports import Platform
+from cyanmanager.services.hotkeys import NAME as HOTKEYS
+from .common.rules import PosixRules
+from .windows.legacy import upgrade_profile
 
 
 def sample_displays() -> list[Display]:
@@ -171,5 +174,6 @@ def create(config_dir: Path | None = None) -> Platform:
         config_dir = Path(env) if env else Path(tempfile.mkdtemp(prefix="cyanmanager-fake-"))
     return Platform(key="linux", name="fake", desktop=FakeDesktop(), processes=FakeProcesses(),
                     catalog=FakeCatalog(), config_dir=Path(config_dir),
-                    hotkeys=FakeHotkeys(), icons=FakeIcons(),
+                    rules=PosixRules(), upgrade_profile=upgrade_profile,
+                    backends={HOTKEYS: FakeHotkeys()}, icons=FakeIcons(),
                     launcher=FakeLauncher())

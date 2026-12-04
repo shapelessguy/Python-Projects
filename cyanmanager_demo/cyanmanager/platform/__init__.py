@@ -31,7 +31,7 @@ def load_platform(name: str | None = None) -> Platform:
     elif name == "linux_kde":
         from .linux_kde import create
     elif name == "windows":
-        raise NotImplementedError("the Windows backend is not written yet")
+        from .windows import create
     else:
         raise ValueError(f"unknown platform {name!r}")
     return create()

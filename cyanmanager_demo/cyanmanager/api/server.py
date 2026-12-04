@@ -14,8 +14,6 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from cyanmanager.core.manager import CyanManager
-from cyanmanager.core.hotkeys import Binding
-from cyanmanager.core.keys import KEYS
 from cyanmanager.core.models import AppDefinition, AppPlacement, Rect, WindowState
 from cyanmanager.core.layout import desktops_needed
 from cyanmanager.core.placement import MODES
@@ -52,21 +50,8 @@ class DesktopNumber(BaseModel):
     number: int
 
 
-class Hotkeys(BaseModel):
-    bindings: list[dict]
-
-
-class RunAction(BaseModel):
-    action: str
-    args: dict = {}
-
-
 class ServiceOn(BaseModel):
     enabled: bool
-
-
-class PressKeys(BaseModel):
-    keys: str
 
 
 class SetWindow(BaseModel):
@@ -271,40 +256,6 @@ def create_app(cm: CyanManager, run_services: bool = False) -> FastAPI:
             raise HTTPException(status_code=404, detail=str(e))
         return cm.services.describe()
 
-    @app.get("/api/hotkeys")
-    def hotkeys():
-        hk = cm.hotkeys
-        return {"running": hk.running, "available": hk.backend is not None,
-                "enabled": cm.services.enabled(hk.name), "error": hk.error, "bindings": hk.describe(),
-                "actions": [a.to_dict() for a in hk.actions.values()], "keys": list(KEYS), "last": hk.last}
-
-    @app.put("/api/hotkeys")
-    async def put_hotkeys(body: Hotkeys):
-        try:
-            bindings = [Binding.from_dict(b) for b in body.bindings]
-        except (TypeError, ValueError) as e:
-            raise bad(e)
-        cm.store.put_hotkeys(bindings)
-        await run_in_threadpool(cm.hotkeys.sync, True)
-        return hotkeys()
-
-    @app.post("/api/hotkeys/run")
-    async def run_action(body: RunAction):
-        """Run an action now (the page's Test button)."""
-        try:
-            result = await run_in_threadpool(cm.hotkeys.run, body.action, body.args)
-        except Exception as e:
-            raise bad(e)
-        return {"ok": True, "result": result}
-
-    @app.post("/api/hotkeys/press")
-    def press(body: PressKeys):
-        """As if the chord were pressed (runs on the hotkeys' worker)."""
-        try:
-            return {"bindings": cm.hotkeys.press(body.keys)}
-        except ValueError as e:
-            raise bad(e)
-
     @app.post("/api/profile/{profile}")
     def switch_profile(profile: str):
         try:
@@ -312,5 +263,10 @@ def create_app(cm: CyanManager, run_services: bool = False) -> FastAPI:
         except ProfileError as e:
             raise bad(e)
         return state()
+
+    for service in cm.services.all():        # each service's own part of the API
+        add = getattr(service, "add_routes", None)
+        if add is not None:
+            add(app)
 
     return app

@@ -8,7 +8,7 @@ from .matching import assign_windows, program_pids, programs, window_ids
 from .program import is_interpreter, program_of, runs
 from .models import (AppDefinition, AppStatus, InstalledApp, LaunchSpec, Matcher, ProcessInfo,
                      ScanResult, Snapshot, WindowInfo)
-from .ports import Platform
+from .ports import Platform, ProgramRules
 
 
 def take_snapshot(platform: Platform) -> Snapshot:
@@ -32,9 +32,9 @@ def scan(platform: Platform, apps: list[AppDefinition], snapshot: Snapshot | Non
     key = platform.key
     by_pid = {p.pid: p for p in snap.processes}
     installed = list(installed or ())
-    progs = programs(apps, key, {**{i.name.casefold(): i.command for i in installed},
+    progs = programs(apps, key, platform.rules, {**{i.name.casefold(): i.command for i in installed},
                                  **{i.id.casefold(): i.command for i in installed}})
-    own = program_pids(progs, list(snap.processes), key)
+    own = program_pids(progs, list(snap.processes), platform.rules)
     assigned, unmatched = assign_windows(apps, key, list(snap.windows), own, progs, window_ids(apps, key, installed))
     # an application's processes are the runs of its program that are its alone: a
     # process that is the program of several (one browser, several web apps), or that
@@ -79,7 +79,7 @@ def _title_name(title: str) -> str:
     return title.strip()
 
 
-def suggest_app(os_key: str, win: WindowInfo, proc: ProcessInfo | None,
+def suggest_app(os_key: str, rules: ProgramRules, win: WindowInfo, proc: ProcessInfo | None,
                 installed: InstalledApp | None, taken: set[str] = frozenset()) -> AppDefinition:
     """A new application made from an open window, program first (program.py): its
     installed entry, else the command line its process runs; and the window's app id."""
@@ -90,11 +90,11 @@ def suggest_app(os_key: str, win: WindowInfo, proc: ProcessInfo | None,
 
     if installed:
         launch = LaunchSpec(entry=installed.id)
-        if proc and not runs(program_of(launch, os_key, installed.command), proc, os_key):
+        if proc and not runs(program_of(launch, rules, installed.command), proc, rules):
             launch.process = proc.name        # the entry starts it through something else
     elif proc and proc.cmdline:
         cmd = list(proc.cmdline)
-        if proc.exe and not is_interpreter(cmd[0], os_key):
+        if proc.exe and not is_interpreter(cmd[0], rules):
             cmd[0] = proc.exe                 # the program's file, wherever it was started from
         launch = LaunchSpec(command=cmd)
     elif proc:

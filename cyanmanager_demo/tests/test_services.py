@@ -3,7 +3,7 @@ import time
 from fastapi.testclient import TestClient
 
 from cyanmanager.api.server import create_app
-from cyanmanager.core.hotkeys import Binding
+from cyanmanager.services.hotkeys import Binding
 
 
 def wait_for(cond, timeout=2.0):
@@ -26,23 +26,23 @@ class Broken:
 
 
 def test_hotkeys_run_as_a_service_and_follow_the_profile(cm):
-    backend = cm.platform.hotkeys
-    cm.store.put_hotkeys([Binding("F9", "ORDER")])
+    backend = cm.platform.backends["Hotkeys"]
+    cm.services.get("Hotkeys").put_bindings([Binding("F9", "ORDER")])
     cm.services.start_all()
     try:
-        assert cm.hotkeys.running and set(backend.held.values()) == {"F9"}
+        assert cm.services.get("Hotkeys").running and set(backend.held.values()) == {"F9"}
 
         cm.services.set_enabled("Hotkeys", False)            # off: stopped, keys let go
-        assert not cm.hotkeys.running and backend.held == {}
+        assert not cm.services.get("Hotkeys").running and backend.held == {}
         assert cm.store.get_services() == {"Hotkeys": {"enabled": False}}
 
         cm.store.switch("other")                              # a profile that says nothing: on by default
-        assert wait_for(lambda: cm.hotkeys.running)
+        assert wait_for(lambda: cm.services.get("Hotkeys").running)
         cm.store.switch("default")                            # back to the one where it is off
-        assert wait_for(lambda: not cm.hotkeys.running)
+        assert wait_for(lambda: not cm.services.get("Hotkeys").running)
     finally:
         cm.services.stop_all()
-    assert not cm.hotkeys.running
+    assert not cm.services.get("Hotkeys").running
 
 
 def test_a_failing_service_is_reported_not_fatal(cm):

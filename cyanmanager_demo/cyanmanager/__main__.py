@@ -22,7 +22,7 @@ import argparse
 import json
 import sys
 
-from cyanmanager.core.manager import CyanManager
+from cyanmanager.build import build
 from cyanmanager.platform import load_platform
 
 
@@ -33,7 +33,7 @@ def _rect(r) -> str:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="cyanmanager", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--json", action="store_true", help="print JSON")
-    ap.add_argument("--platform", help="force a backend (fake, linux_kde)")
+    ap.add_argument("--platform", help="force a backend (fake, linux_kde, windows)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     for c in ("scan", "displays", "windows", "apps", "hotkeys", "actions", "services"):
         sub.add_parser(c)
@@ -48,7 +48,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--no-services", action="store_true")
     a = ap.parse_args(argv)
 
-    cm = CyanManager(load_platform(a.platform))
+    cm = build(load_platform(a.platform))
+    hotkeys = cm.services.get("Hotkeys")
     out = lambda obj: print(json.dumps(obj, indent=2, ensure_ascii=False))
 
     if a.cmd == "serve":
@@ -58,7 +59,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if a.cmd == "hotkeys":
-        rows = cm.hotkeys.describe()
+        rows = hotkeys.describe()
         if a.json:
             return out(rows) or 0
         for h in rows:
@@ -85,7 +86,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{a.name}: {a.state} in profile {cm.store.profile} (a CyanManager already running: use its page, or restart it)")
         return 0
     if a.cmd == "actions":
-        acts = [x.to_dict() for x in cm.hotkeys.actions.values()]
+        acts = [x.to_dict() for x in hotkeys.actions.values()]
         if a.json:
             return out(acts) or 0
         for x in acts:
@@ -142,7 +143,6 @@ def main(argv: list[str] | None = None) -> int:
             print(("* " if n == cm.store.profile else "  ") + n)
     elif a.cmd == "import":
         from pathlib import Path
-        from cyanmanager.core.store import ProfileStore
         dest = cm.store.profiles_dir
         for src in sorted(Path(a.folder).glob("*.json")):
             target = dest / src.name
