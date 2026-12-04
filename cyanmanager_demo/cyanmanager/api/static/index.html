@@ -403,9 +403,10 @@ const deskNum = (id) => (scan.desktops.find((d) => d.id === id) || {}).number;
 const layoutDeskCount = () => Math.max(scan.desktops.length, layout.desktops_needed, plannedDesks, 1);
 const onDesk = (p, n) => p.desktops.length === 0 || p.desktops.includes(n);
 const deskText = (nums) => nums.length ? `desktop${nums.length > 1 ? "s" : ""} ${nums.join(", ")}` : "all desktops";
-// a desktop button toggles that desktop; the last one cannot be taken away (All puts it everywhere)
+// a desktop button toggles that desktop; the last one cannot be taken away (All puts it everywhere).
+// On Windows a window is on one desktop or on all: a button picks that one alone
 function toggleDesk(nums, k) {
-  if (nums.length === 0) return [k];
+  if (nums.length === 0 || osKey === "windows") return [k];
   const next = nums.includes(k) ? nums.filter((x) => x !== k) : [...nums, k].sort((a, b) => a - b);
   return next.length ? next : null;
 }
