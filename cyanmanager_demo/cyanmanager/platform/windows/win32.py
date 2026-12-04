@@ -201,6 +201,12 @@ SHGetPropertyStoreForWindow = _proto(shell32, "SHGetPropertyStoreForWindow", HRE
 CoInitializeEx = _proto(ole32, "CoInitializeEx", HRESULT, ctypes.c_void_p, W.DWORD)
 PropVariantClear = _proto(ole32, "PropVariantClear", HRESULT, ctypes.POINTER(PROPVARIANT))
 DwmGetWindowAttribute = _proto(dwmapi, "DwmGetWindowAttribute", HRESULT, W.HWND, W.DWORD, ctypes.c_void_p, W.DWORD)
+OpenProcess = _proto(kernel32, "OpenProcess", W.HANDLE, W.DWORD, W.BOOL, W.DWORD)
+CloseHandle = _proto(kernel32, "CloseHandle", W.BOOL, W.HANDLE)
+GetApplicationUserModelId = _proto(kernel32, "GetApplicationUserModelId", W.LONG, W.HANDLE,
+                                   ctypes.POINTER(ctypes.c_uint32), W.LPWSTR)
+PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+ERROR_ACCESS_DENIED = 5
 
 
 # ---------------------------------------------------------------- helpers
@@ -295,3 +301,17 @@ def app_user_model_id(hwnd) -> str:
             PropVariantClear(ctypes.byref(pv))
     finally:
         com_release(store.value)
+
+
+def process_app_user_model_id(pid: int) -> str:
+    """A packaged (store) app's AppUserModelID, from its process: its windows often carry none
+    of their own, while the Start menu names the app by it. "" for any other program."""
+    h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if not h:
+        return ""
+    try:
+        n = ctypes.c_uint32(256)
+        buf = ctypes.create_unicode_buffer(n.value)
+        return buf.value if GetApplicationUserModelId(h, ctypes.byref(n), buf) == 0 else ""
+    finally:
+        CloseHandle(h)

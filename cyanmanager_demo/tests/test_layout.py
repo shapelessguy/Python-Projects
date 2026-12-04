@@ -72,3 +72,16 @@ def test_an_application_made_from_a_window_is_placed_where_the_window_is(cm):
     p = cm.app_from_window("w2").placement
     assert p is not None and p.display_id == "acme-a24-2" and p.rect == Rect(80, 100, 900, 600)
     assert cm.store.get_app("Konsole").placement == p
+
+
+def test_layout_sees_apps_known_only_by_their_installed_entry(cm):
+    """As VS Code elevated on Windows: its window does not say the entry's id, only the
+    program the entry runs does. Apply and capture must find it as the scan does."""
+    from cyanmanager.core.models import AppDefinition, LaunchSpec, ProcessInfo, WindowInfo
+    cm.platform.processes.process_list.append(ProcessInfo(400, "kcalc", "/usr/bin/kcalc", ("/usr/bin/kcalc",)))
+    cm.platform.desktop.window_list.append(WindowInfo("w4", "KCalc", "kcalc", 400, Rect(5, 5, 300, 300), "DP-1"))
+    cm.store.put_app(AppDefinition("KCalc", launch={"linux": LaunchSpec(entry="org.kde.kcalc")},
+                                   placement=AppPlacement("acme-a24-1", Rect(50, 60, 400, 400), desktops=())))
+    assert any(a.windows for a in cm.scan().apps if a.name == "KCalc")
+    assert cm.apply_layout()["moved"] == ["KCalc"]
+    assert cm.capture_layout(["KCalc"]) == ["KCalc"]

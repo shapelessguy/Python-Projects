@@ -146,7 +146,7 @@ class CyanManager:
         """Save where the running applications' windows are now (all, or those named)."""
         snap = take_snapshot(self.platform)
         apps = self.store.list_apps()
-        statuses = {s.name: s for s in scan_apps(self.platform, apps, snap).apps}
+        statuses = {s.name: s for s in scan_apps(self.platform, apps, snap, installed=self.installed_apps()).apps}
         saved = []
         for app in apps:
             if names is not None and app.name not in names:
@@ -170,7 +170,7 @@ class CyanManager:
         while len(snap.desktops) < need:
             created.append(self.create_desktop())
             snap = take_snapshot(self.platform)
-        statuses = scan_apps(self.platform, self.store.list_apps(), snap).apps
+        statuses = scan_apps(self.platform, self.store.list_apps(), snap, installed=self.installed_apps()).apps
         moves, skipped = plan(apps, list(statuses), list(snap.displays))
         by_number = {d.number: d.id for d in snap.desktops}
         moved, failed = [], []

@@ -11,6 +11,8 @@ dependencies = [
     "psutil>=5.9",
     "fastapi>=0.110",
     "uvicorn>=0.29",
+    # fastapi 0.165 calls get_logger() the old way; opentelemetry-api 1.46 broke it
+    "opentelemetry-api<1.46",
     "dbus-next>=0.2.3; sys_platform == 'linux'",
     "pyvda>=0.5; sys_platform == 'win32'",
     "pycaw>=20251023; sys_platform == 'win32'",

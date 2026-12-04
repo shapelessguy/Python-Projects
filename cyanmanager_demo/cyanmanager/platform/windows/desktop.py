@@ -185,7 +185,8 @@ class WinDesktop:
         else:
             state = WindowState.NORMAL
         pid = self._content_pid(hwnd, pid)
-        app_id = win32.app_user_model_id(hwnd) or self._process_name(pid)
+        app_id = (win32.app_user_model_id(hwnd) or win32.process_app_user_model_id(pid)
+                  or self._process_name(pid))
         return WindowInfo(
             id=str(hwnd), title=win32.window_text(hwnd), app_id=app_id, pid=pid,
             rect=mon.screen.to_logical(phys) if mon else phys,
@@ -226,10 +227,13 @@ class WinDesktop:
         hwnd = int(window_id)
         if not win32.IsWindow(hwnd):
             raise KeyError(f"no window {window_id}")
-        # out of minimized / maximized first: a rectangle applies to a normal window
-        if (win32.IsIconic(hwnd) and state != WindowState.MINIMIZED) or \
-                (win32.IsZoomed(hwnd) and (rect is not None or state == WindowState.NORMAL)):
-            win32.ShowWindow(hwnd, win32.SW_RESTORE if activate else win32.SW_SHOWNOACTIVATE)
+        # out of minimized / maximized first: a rectangle applies to a normal window. One
+        # minimized from maximized comes back maximized: asked again after the first restore
+        restore = win32.SW_RESTORE if activate else win32.SW_SHOWNOACTIVATE
+        if win32.IsIconic(hwnd) and state != WindowState.MINIMIZED:
+            win32.ShowWindow(hwnd, restore)
+        if win32.IsZoomed(hwnd) and (rect is not None or state == WindowState.NORMAL):
+            win32.ShowWindow(hwnd, restore)
         if desktop_ids is not None:
             try:
                 self.vd.put(hwnd, list(desktop_ids))
@@ -263,8 +267,13 @@ class WinDesktop:
             if fb is not None:
                 left, top = fb.left - outer.left, fb.top - outer.top
                 right, bottom = outer.right - fb.right, outer.bottom - fb.bottom
-            win32.SetWindowPos(hwnd, None, phys.x - left, phys.y - top, phys.width + left + right,
-                               phys.height + top + bottom, win32.SWP_NOZORDER | win32.SWP_NOACTIVATE)
+            if not win32.SetWindowPos(hwnd, None, phys.x - left, phys.y - top, phys.width + left + right,
+                                      phys.height + top + bottom, win32.SWP_NOZORDER | win32.SWP_NOACTIVATE):
+                err = ctypes.get_last_error()
+                if err == win32.ERROR_ACCESS_DENIED:
+                    raise PermissionError("it runs as administrator: CyanManager can move it only "
+                                          "when it runs as administrator too")
+                raise OSError(f"SetWindowPos failed (error {err})")
 
     def close_window(self, window_id: str) -> None:
         hwnd = int(window_id)

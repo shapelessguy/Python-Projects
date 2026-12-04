@@ -35,7 +35,8 @@ def scan(platform: Platform, apps: list[AppDefinition], snapshot: Snapshot | Non
     progs = programs(apps, key, platform.rules, {**{i.name.casefold(): i.command for i in installed},
                                  **{i.id.casefold(): i.command for i in installed}})
     own = program_pids(progs, list(snap.processes), platform.rules)
-    assigned, unmatched = assign_windows(apps, key, list(snap.windows), own, progs, window_ids(apps, key, installed))
+    ids = window_ids(apps, key, installed)
+    assigned, unmatched = assign_windows(apps, key, list(snap.windows), own, progs, ids)
     # an application's processes are the runs of its program that are its alone: a
     # process that is the program of several (one browser, several web apps), or that
     # shows windows of something else, is not -- those applications are running by their
@@ -64,7 +65,7 @@ def scan(platform: Platform, apps: list[AppDefinition], snapshot: Snapshot | Non
             (by_pid[p].exe for p in pids_sorted if p in by_pid and by_pid[p].exe), "") or (
             progs[app.name].exe or (launch.command[0] if launch.command else ""))   # not running: its program
         app_id = next((w.app_id for w in wins if w.app_id), "") or m.app_id or launch.entry
-        statuses.append(AppStatus(name=app.name, configured=not (m.empty and progs[app.name].empty),
+        statuses.append(AppStatus(name=app.name, configured=not (m.empty and progs[app.name].empty and not ids[app.name]),
                                   pids=pids_sorted, windows=tuple(wins), exe=exe, app_id=app_id))
     return ScanResult(displays=snap.displays, apps=tuple(statuses),
                       unmatched_windows=tuple(w for w in unmatched if w.in_taskbar),
@@ -90,8 +91,12 @@ def suggest_app(os_key: str, rules: ProgramRules, win: WindowInfo, proc: Process
 
     if installed:
         launch = LaunchSpec(entry=installed.id)
-        if proc and not runs(program_of(launch, rules, installed.command), proc, rules):
-            launch.process = proc.name        # the entry starts it through something else
+        # the entry starts it through something else: its process says it is running. Not when
+        # the window names the entry itself (a browser's web app): the process is the browser,
+        # shared with every other web app, and would claim their windows too
+        own_id = win.app_id and win.app_id.casefold() == installed.id.casefold()
+        if proc and not own_id and not runs(program_of(launch, rules, installed.command), proc, rules):
+            launch.process = proc.name
     elif proc and proc.cmdline:
         cmd = list(proc.cmdline)
         if proc.exe and not is_interpreter(cmd[0], rules):

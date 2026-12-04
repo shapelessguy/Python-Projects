@@ -76,12 +76,14 @@ class VirtualDesktops:
     # ------------------------------------------------------------ changing
 
     def put(self, hwnd: int, desktop_ids: list[str]) -> None:
-        """On these desktops: [] all of them; several: the first (Windows has no "some")."""
+        """On these desktops: [] or every one there is: pinned to all; several of them: the first
+        (a Windows window is on one desktop or on all, never on some)."""
         v = self._ready()
         if v is None:
             return
         view = v.AppView(hwnd)
-        if not desktop_ids:
+        every = {str(d.id) for d in v.get_virtual_desktops()}
+        if not desktop_ids or every <= set(desktop_ids):     # every desktop there is: pinned
             if not view.is_pinned():
                 view.pin()
             return

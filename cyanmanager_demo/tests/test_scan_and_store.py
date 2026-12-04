@@ -57,3 +57,32 @@ def test_rename_and_profiles(tmp_path):
     assert store.list_apps() == [] and ProfileStore(tmp_path).profile == "work"
     with pytest.raises(ProfileError):
         store.switch("../etc")
+
+
+def test_web_apps_of_one_browser_keep_their_own_windows(cm):
+    """Two web apps in one browser: entries with no command, windows naming their entry. Added
+    from its window, the first must not claim the browser's process, or it takes the other's window."""
+    from cyanmanager.core.models import InstalledApp, ProcessInfo, Rect, WindowInfo
+    cm.platform.catalog.apps += [InstalledApp("Chrome._crx_house", "Cyan House"),
+                                 InstalledApp("Chrome._crx_whatsapp", "WhatsApp Web")]
+    cm.platform.processes.process_list.append(ProcessInfo(500, "chrome.exe", "/opt/chrome/chrome", ("/opt/chrome/chrome",)))
+    cm.platform.desktop.window_list += [
+        WindowInfo("h1", "Cyan House", "Chrome._crx_house", 500, Rect(0, 0, 800, 600), "DP-1"),
+        WindowInfo("wa", "WhatsApp Web", "Chrome._crx_whatsapp", 500, Rect(10, 10, 800, 600), "DP-1")]
+    cm.installed_apps(refresh=True)
+    house = cm.app_from_window("h1")
+    assert house.launch["linux"].entry == "Chrome._crx_house" and house.launch["linux"].process == ""
+    cm.app_from_window("wa")
+    got = {a.name: [w.id for w in a.windows] for a in cm.scan().apps}
+    assert got == {"Cyan House": ["h1"], "WhatsApp Web": ["wa"]}
+
+
+def test_app_known_only_by_its_entry_is_set_up(cm):
+    """A web app's entry names no program: its windows are found by the entry's id, so it is set up."""
+    from cyanmanager.core.models import InstalledApp, LaunchSpec
+    cm.platform.catalog.apps.append(InstalledApp("Chrome._crx_house", "Cyan House"))
+    cm.installed_apps(refresh=True)
+    cm.store.put_app(AppDefinition("Cyan House", launch={"linux": LaunchSpec(entry="Chrome._crx_house")}))
+    cm.store.put_app(AppDefinition("Nothing"))
+    got = {a.name: a.configured for a in cm.scan().apps}
+    assert got == {"Cyan House": True, "Nothing": False}

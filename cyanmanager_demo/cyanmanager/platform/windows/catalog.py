@@ -1,11 +1,13 @@
-"""Installed applications on Windows: the Start menu's apps, as Get-StartApps lists them
+"""Installed applications on Windows: the Start menu's apps, as the AppsFolder (Get-StartApps) lists them
 (the old CyanManager's get_uwp_apps).
 
 An app's id is its AppID, what `shell:AppsFolder\\<AppID>` starts: a store app's
 AppUserModelID (Microsoft.WindowsCalculator_8wekyb3d8bbwe!App), a program's own
 AppUserModelID (Chrome), or a program file under a known folder
 ({6D809377-...}\\Notepad++\\notepad++.exe). Its command is that program file, when the
-AppID names one: what runs, to tell it is running.
+AppID names one, else the program its Start menu shortcut points at (an app that names
+itself, like VS Code or Telegram, has a window that may not say so: an elevated one hides
+it): what runs, to tell it is running.
 """
 from __future__ import annotations
 
@@ -13,6 +15,7 @@ import ctypes
 import json
 import logging
 import ntpath
+import os
 import re
 import subprocess
 import threading
@@ -24,8 +27,13 @@ from cyanmanager.core.models import InstalledApp
 
 log = logging.getLogger(__name__)
 _GUID = re.compile(r"\{[0-9A-Fa-f\-]{36}\}")
+# Get-StartApps lists the same folder, without the shortcuts' targets
 _PS = ("[Console]::OutputEncoding = [Text.Encoding]::UTF8; "
-       "Get-StartApps | Select-Object Name,AppID | ConvertTo-Json")
+       "(New-Object -ComObject Shell.Application).NameSpace('shell:AppsFolder').Items() | "
+       "ForEach-Object { [pscustomobject]@{Name=$_.Name; AppID=$_.Path; "
+       "Target=$_.ExtendedProperty('System.Link.TargetParsingPath')} } | ConvertTo-Json")
+# what only starts a web app and leaves: not the program that runs it
+_LAUNCHERS = {"chrome_proxy.exe", "msedge_proxy.exe"}
 
 
 def known_folder(guid: str) -> str:
@@ -51,13 +59,21 @@ def program_file(app_id: str) -> str:
     return ""
 
 
+def shortcut_program(target: str) -> str:
+    """The program a Start menu shortcut points at, if it is one that keeps running, else ""."""
+    t = (target or "").strip()
+    if not (t.lower().endswith(".exe") and ntpath.isabs(t)) or ntpath.basename(t).lower() in _LAUNCHERS:
+        return ""
+    return ntpath.normpath(t)
+
+
 def start_apps() -> list[dict]:
     # PowerShell writes in the console's code page unless told otherwise: a name like
     # "Grüße" would not decode (as the old CyanManager found)
     out = subprocess.run(["powershell", "-NoProfile", "-Command", _PS], capture_output=True, encoding="utf-8",
                          errors="replace", timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     if out.returncode != 0:
-        raise RuntimeError(f"Get-StartApps failed: {out.stderr.strip()}")
+        raise RuntimeError(f"Start menu apps not read: {out.stderr.strip()}")
     data = json.loads(out.stdout or "[]")
     return data if isinstance(data, list) else [data]
 
@@ -78,7 +94,10 @@ class StartMenuCatalog:
                     for x in start_apps():
                         app_id, name = str(x.get("AppID") or ""), str(x.get("Name") or "")
                         if app_id and name:
-                            apps.append(InstalledApp(id=app_id, name=name, command=program_file(app_id)))
+                            command = program_file(app_id) or shortcut_program(str(x.get("Target") or ""))
+                            if command and not os.path.exists(command):
+                                continue        # a shortcut left behind: its program is gone
+                            apps.append(InstalledApp(id=app_id, name=name, command=command))
                     self._apps, self._at = apps, time.monotonic()
                 except Exception as e:
                     log.warning("Start menu apps not listed: %s", e)

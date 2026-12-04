@@ -91,6 +91,7 @@
   .win.app { border-color: var(--green); background: rgba(126,224,143,.16); }
   .win.stopped { border-style: dashed; background: rgba(126,224,143,.06); color: #b8c7b9; }
   .win.sticky { box-shadow: inset 0 0 0 1px rgba(167,139,250,.7); }
+  .win.min { border-style: dashed; opacity: .55; }
   .win.max { background-image: repeating-linear-gradient(135deg, transparent 0 8px, rgba(255,255,255,.04) 8px 16px); }
   .win.dragging { cursor: grabbing; z-index: 100; opacity: .9; }
   .win.sel { outline: 2px solid #fff; z-index: 50; }
@@ -504,9 +505,12 @@ function mapItems() {
         };
       });
   }
-  return liveWindows().filter((w) => w.state !== "minimized" && onCurrent(w)).map((w) => ({
-    key: w.id, label: w.app || w.title, rect: w.rect, tip: w.title, icon: ico(w.app_id, w.exe),
-    cls: (w.app ? "app" : "") + (w.desktop_ids.length ? "" : " sticky") + (w.state === "maximized" ? " max" : ""),
+  // a minimized window stays, faded, where it comes back (else it could not be picked to restore
+  // it), drawn first: under the windows that are on screen
+  const min = (w) => w.state === "minimized";
+  return liveWindows().filter(onCurrent).sort((a, b) => min(b) - min(a)).map((w) => ({
+    key: w.id, label: w.app || w.title, rect: w.rect, tip: w.title + (min(w) ? " (minimized)" : ""), icon: ico(w.app_id, w.exe),
+    cls: (w.app ? "app" : "") + (w.desktop_ids.length ? "" : " sticky") + (w.state === "maximized" ? " max" : "") + (min(w) ? " min" : ""),
     live: (r) => sendRect(w.id, r),
     commit: (r, moved = false) => moved ? null : api("POST", "/api/windows/set", { window_id: w.id, rect: r, activate: false }),
   }));
@@ -813,7 +817,9 @@ async function loadInstalled() {
   installed = await api("GET", "/api/installed");
   let dl = document.getElementById("installed-list");
   if (!dl) { dl = document.createElement("datalist"); dl.id = "installed-list"; document.body.append(dl); }
-  dl.innerHTML = installed.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("");
+  // the id is what is stored (two apps may share a name); the label names it too, as some
+  // browsers show only the label, and the list is searched by either
+  dl.innerHTML = installed.map((x) => `<option value="${esc(x.id)}" label="${esc(x.name)} · ${esc(x.id)}"></option>`).join("");
 }
 const joinWords = (xs) => (xs || []).map((x) => /\s/.test(x) ? `"${x}"` : x).join(" ");
 const desksOf = (w) => w.desktop_ids.length ? "desktop " + w.desktop_ids.map(deskNum).join(", ") : "all desktops";
@@ -1008,7 +1014,8 @@ function appDetail(box, a) {
     d.match = d.match || {}; d.launch = d.launch || {};
     const M = d.match[osKey] = d.match[osKey] || {}, L = d.launch[osKey] = d.launch[osKey] || {};
     const prog = F("prog").value.trim(), args = words(F("args").value);
-    const hit = installed.find((x) => x.id === prog) || installed.find((x) => x.name === prog);
+    const named = installed.filter((x) => x.name === prog);
+    const hit = installed.find((x) => x.id === prog) || (named.length === 1 ? named[0] : null);
     if (!prog) { L.entry = ""; L.command = []; L.args = []; }
     else if (hit) { L.entry = hit.id; L.command = []; L.args = args; }
     else { L.entry = ""; L.command = [...words(prog), ...args]; L.args = []; }

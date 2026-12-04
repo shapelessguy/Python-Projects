@@ -55,3 +55,12 @@ def test_png():
     w, h = struct.unpack(">II", png[16:24])
     idat = png[png.index(b"IDAT") + 4:png.index(b"IEND") - 8]
     assert (w, h) == (2, 1) and zlib.decompress(idat) == bytes([0, 0, 0, 255, 255, 255, 0, 0, 128])
+
+
+def test_shortcut_program():
+    from cyanmanager.platform.windows.catalog import shortcut_program
+    code = r"C:\Users\me\AppData\Local\Programs\Microsoft VS Code\Code.exe"
+    assert shortcut_program(code) == code
+    assert shortcut_program(r"C:\Program Files\Google\Chrome\Application\chrome_proxy.exe") == ""
+    assert shortcut_program("") == "" and shortcut_program("notepad.exe") == ""
+    assert shortcut_program(r"C:\x\readme.txt") == ""

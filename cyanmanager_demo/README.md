@@ -37,8 +37,8 @@ python3 -m venv --system-site-packages .venv
 .venv/bin/python -m pytest
 ```
 
-On Windows the same commands, with `py -m venv .venv` and `.venv\Scripts\python`; the backend is
-written but not yet tried on a Windows PC.
+On Windows the same commands, with `py -m venv .venv` and `.venv\Scripts\python`; tried on Windows 11.
+A Windows window is on one virtual desktop or pinned to all: a layout naming every desktop pins it, one naming some puts it on the first.
 
 Profiles are in `configurations/` here, the one in use named in `profile.txt` (`CYANMANAGER_CONFIG` to use another folder,
 `CYANMANAGER_PLATFORM=fake` to run without touching the desktop).

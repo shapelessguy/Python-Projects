@@ -19,11 +19,23 @@
         "linux": {
           "app_id": "",
           "title": ""
+        },
+        "windows": {
+          "app_id": "Claude_pzs8sxrjxfjjc!Claude",
+          "title": ""
         }
       },
       "launch": {
         "linux": {
           "entry": "claude-desktop-unofficial",
+          "command": [],
+          "cwd": "",
+          "elevated": false,
+          "process": "",
+          "args": []
+        },
+        "windows": {
+          "entry": "Claude_pzs8sxrjxfjjc!Claude",
           "command": [],
           "cwd": "",
           "elevated": false,
@@ -42,77 +54,9 @@
           "x": 960,
           "y": 628,
           "width": 960,
-          "height": 452
+          "height": 404
         },
         "state": "normal",
-        "enabled": true,
-        "on_top": false
-      }
-    },
-    "SVP": {
-      "match": {
-        "linux": {
-          "app_id": "SVPManager",
-          "title": ""
-        }
-      },
-      "launch": {
-        "linux": {
-          "entry": "",
-          "command": [
-            "/home/claudiociano/SVP4/SVPManager"
-          ],
-          "cwd": "",
-          "elevated": false,
-          "process": "",
-          "args": []
-        }
-      },
-      "startup": false,
-      "placement": {
-        "desktops": [
-          1
-        ],
-        "display_id": "hisense-electric-co-ltd-hisense-1735156332",
-        "rect": {
-          "x": 0,
-          "y": 781,
-          "width": 550,
-          "height": 578
-        },
-        "state": "normal",
-        "enabled": true,
-        "on_top": false
-      }
-    },
-    "CyanManager": {
-      "match": {
-        "linux": {
-          "app_id": "",
-          "title": "^CyanManager"
-        }
-      },
-      "launch": {
-        "linux": {
-          "entry": "chrome-gicdkkjalcpcfgoekepcelcopokhgleo-Default",
-          "command": [],
-          "cwd": "",
-          "elevated": false,
-          "process": "",
-          "args": []
-        }
-      },
-      "startup": false,
-      "placement": {
-        "desktops": [],
-        "display_id": "hkc-overseas-limited-24n1a-0000000000001-1",
-        "rect": {
-          "x": 100,
-          "y": 52,
-          "width": 1508,
-          "height": 851
-        },
-        "state": "maximized",
         "enabled": true,
         "on_top": false
       }
@@ -121,6 +65,10 @@
       "match": {
         "linux": {
           "app_id": "",
+          "title": ""
+        },
+        "windows": {
+          "app_id": "Microsoft.VisualStudioCode",
           "title": ""
         }
       },
@@ -132,17 +80,29 @@
           "elevated": false,
           "process": "",
           "args": []
+        },
+        "windows": {
+          "entry": "Microsoft.VisualStudioCode",
+          "command": [],
+          "cwd": "",
+          "elevated": false,
+          "process": "",
+          "args": []
         }
       },
       "startup": false,
       "placement": {
-        "desktops": [],
-        "display_id": "hisense-electric-co-ltd-hisense-1735156332",
+        "desktops": [
+          1,
+          2,
+          3
+        ],
+        "display_id": "hkc-overseas-limited-24n1a-0000000000001-1",
         "rect": {
-          "x": 843,
-          "y": 508,
-          "width": 1468,
-          "height": 744
+          "x": 147,
+          "y": 0,
+          "width": 1316,
+          "height": 1032
         },
         "state": "normal",
         "enabled": true,
@@ -150,10 +110,23 @@
       }
     },
     "Telegram": {
-      "match": {},
+      "match": {
+        "windows": {
+          "app_id": "Telegram.TelegramDesktop",
+          "title": ""
+        }
+      },
       "launch": {
         "linux": {
           "entry": "org.telegram.desktop",
+          "command": [],
+          "cwd": "",
+          "elevated": false,
+          "process": "",
+          "args": []
+        },
+        "windows": {
+          "entry": "Telegram.TelegramDesktop",
           "command": [],
           "cwd": "",
           "elevated": false,
@@ -171,7 +144,7 @@
           "x": 1,
           "y": 541,
           "width": 960,
-          "height": 539
+          "height": 491
         },
         "state": "normal",
         "enabled": true,
@@ -182,6 +155,10 @@
       "match": {
         "linux": {
           "app_id": "",
+          "title": "^WhatsApp Web*"
+        },
+        "windows": {
+          "app_id": "Chrome._crx_hnpfjngllnfapefoaidbinmjnm",
           "title": "^WhatsApp Web*"
         }
       },
@@ -194,6 +171,14 @@
           "cwd": "",
           "elevated": false,
           "process": "chrome",
+          "args": []
+        },
+        "windows": {
+          "entry": "Chrome._crx_hnpfjngllnfapefoaidbinmjnm",
+          "command": [],
+          "cwd": "",
+          "elevated": false,
+          "process": "",
           "args": []
         }
       },
@@ -215,10 +200,23 @@
       }
     },
     "Spotify": {
-      "match": {},
+      "match": {
+        "windows": {
+          "app_id": "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify",
+          "title": ""
+        }
+      },
       "launch": {
         "linux": {
           "entry": "com.spotify.Client",
+          "command": [],
+          "cwd": "",
+          "elevated": false,
+          "process": "",
+          "args": []
+        },
+        "windows": {
+          "entry": "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify",
           "command": [],
           "cwd": "",
           "elevated": false,
@@ -237,6 +235,35 @@
           "y": 0,
           "width": 959,
           "height": 628
+        },
+        "state": "normal",
+        "enabled": true,
+        "on_top": false
+      }
+    },
+    "Cyan House": {
+      "match": {},
+      "launch": {
+        "windows": {
+          "entry": "Chrome._crx_menkohnfkodmghenkojlodfpkd",
+          "command": [],
+          "cwd": "",
+          "elevated": false,
+          "process": "",
+          "args": []
+        }
+      },
+      "startup": false,
+      "placement": {
+        "desktops": [
+          2
+        ],
+        "display_id": "hkc-overseas-limited-24n1a-0000000000001-1",
+        "rect": {
+          "x": 1315,
+          "y": 0,
+          "width": 605,
+          "height": 1032
         },
         "state": "normal",
         "enabled": true,
