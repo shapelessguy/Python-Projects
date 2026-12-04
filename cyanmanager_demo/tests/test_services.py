@@ -60,11 +60,12 @@ def test_api_services(cm):
     cm.services.start_all()
     try:
         c = TestClient(create_app(cm))
-        assert c.get("/api/services").json()[0]["running"] is True
-        r = c.post("/api/services/Hotkeys", json={"enabled": False}).json()
-        assert r[0]["enabled"] is False and r[0]["running"] is False
+        hk = lambda rows: next(r for r in rows if r["name"] == "Hotkeys")
+        assert hk(c.get("/api/services").json())["running"] is True
+        r = hk(c.post("/api/services/Hotkeys", json={"enabled": False}).json())
+        assert r["enabled"] is False and r["running"] is False
         assert c.get("/api/hotkeys").json()["enabled"] is False
-        assert c.post("/api/services/Hotkeys", json={"enabled": True}).json()[0]["running"] is True
+        assert hk(c.post("/api/services/Hotkeys", json={"enabled": True}).json())["running"] is True
         assert c.post("/api/services/Nope", json={"enabled": True}).status_code == 404
     finally:
         cm.services.stop_all()

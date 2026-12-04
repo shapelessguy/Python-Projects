@@ -1,5 +1,5 @@
 """Services: the parts of CyanManager that keep running (the old CyanManager's threads),
-each a plug-in of its own here -- hotkeys now; CyanHouse, the devices, the audio stream...
+each a plug-in of its own here -- hotkeys and the volume now; CyanHouse, the devices, the audio stream...
 
 A service is a package, cyanmanager/services/<name>/, split as the rest:
   service.py  its logic, OS-agnostic: a name, start(), stop(), `running` (core/services.py
@@ -21,4 +21,7 @@ if TYPE_CHECKING:
 def install(cm: "CyanManager") -> None:
     """Every service this version has, given its backend on this platform."""
     from .hotkeys import NAME as HOTKEYS, HotkeyService
-    cm.services.register(HotkeyService(cm, cm.platform.backends.get(HOTKEYS)))
+    from .volume import NAME as VOLUME, VolumeService
+    b = cm.platform.backends
+    cm.services.register(VolumeService(cm, b.get(VOLUME)))
+    cm.services.register(HotkeyService(cm, b.get(HOTKEYS)))

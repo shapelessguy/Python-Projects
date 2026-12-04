@@ -45,6 +45,11 @@ COINIT_APARTMENTTHREADED = 0x2
 SIIGBF_ICONONLY = 0x4
 DIB_RGB_COLORS = 0
 VT_LPWSTR = 31
+ENUM_CURRENT_SETTINGS = -1
+DISPLAY_DEVICE_ATTACHED_TO_DESKTOP = 0x1
+DM_POSITION = 0x20
+CDS_UPDATEREGISTRY, CDS_SET_PRIMARY, CDS_NORESET = 0x1, 0x10, 0x10000000
+DISP_CHANGE_SUCCESSFUL = 0
 
 # ---------------------------------------------------------------- structures
 
@@ -65,6 +70,20 @@ class MONITORINFOEXW(ctypes.Structure):
 class DISPLAY_DEVICEW(ctypes.Structure):
     _fields_ = [("cb", W.DWORD), ("DeviceName", W.WCHAR * 32), ("DeviceString", W.WCHAR * 128),
                 ("StateFlags", W.DWORD), ("DeviceID", W.WCHAR * 128), ("DeviceKey", W.WCHAR * 128)]
+
+
+class DEVMODEW(ctypes.Structure):
+    """The display variant of the union (position, orientation)."""
+    _fields_ = [("dmDeviceName", W.WCHAR * 32), ("dmSpecVersion", W.WORD), ("dmDriverVersion", W.WORD),
+                ("dmSize", W.WORD), ("dmDriverExtra", W.WORD), ("dmFields", W.DWORD),
+                ("dmPosition", POINT), ("dmDisplayOrientation", W.DWORD), ("dmDisplayFixedOutput", W.DWORD),
+                ("dmColor", ctypes.c_short), ("dmDuplex", ctypes.c_short), ("dmYResolution", ctypes.c_short),
+                ("dmTTOption", ctypes.c_short), ("dmCollate", ctypes.c_short), ("dmFormName", W.WCHAR * 32),
+                ("dmLogPixels", W.WORD), ("dmBitsPerPel", W.DWORD), ("dmPelsWidth", W.DWORD),
+                ("dmPelsHeight", W.DWORD), ("dmDisplayFlags", W.DWORD), ("dmDisplayFrequency", W.DWORD),
+                ("dmICMMethod", W.DWORD), ("dmICMIntent", W.DWORD), ("dmMediaType", W.DWORD),
+                ("dmDitherType", W.DWORD), ("dmReserved1", W.DWORD), ("dmReserved2", W.DWORD),
+                ("dmPanningWidth", W.DWORD), ("dmPanningHeight", W.DWORD)]
 
 
 class WINDOWPLACEMENT(ctypes.Structure):
@@ -154,6 +173,9 @@ EnumDisplayMonitors = _proto(user32, "EnumDisplayMonitors", W.BOOL, W.HDC, ctype
 GetMonitorInfoW = _proto(user32, "GetMonitorInfoW", W.BOOL, W.HMONITOR, ctypes.POINTER(MONITORINFOEXW))
 EnumDisplayDevicesW = _proto(user32, "EnumDisplayDevicesW", W.BOOL, W.LPCWSTR, W.DWORD,
                              ctypes.POINTER(DISPLAY_DEVICEW), W.DWORD)
+EnumDisplaySettingsW = _proto(user32, "EnumDisplaySettingsW", W.BOOL, W.LPCWSTR, W.DWORD, ctypes.POINTER(DEVMODEW))
+ChangeDisplaySettingsExW = _proto(user32, "ChangeDisplaySettingsExW", W.LONG, W.LPCWSTR, ctypes.POINTER(DEVMODEW),
+                                  W.HWND, W.DWORD, ctypes.c_void_p)
 RegisterHotKey = _proto(user32, "RegisterHotKey", W.BOOL, W.HWND, ctypes.c_int, W.UINT, W.UINT)
 UnregisterHotKey = _proto(user32, "UnregisterHotKey", W.BOOL, W.HWND, ctypes.c_int)
 GetMessageW = _proto(user32, "GetMessageW", W.BOOL, ctypes.POINTER(MSG), W.HWND, W.UINT, W.UINT)

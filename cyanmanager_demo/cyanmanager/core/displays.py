@@ -33,6 +33,34 @@ def unique_ids(displays: list[Display]) -> list[Display]:
     return out
 
 
+def _key(s: str) -> str:
+    return "".join(c for c in s.casefold() if c.isalnum())
+
+
+def find_display(name: str, displays: list[Display]) -> Display | None:
+    """The screen `name` means: its id, connector or name, whole or in part."""
+    key = _key(name)
+    if not key:
+        return None
+    for exact in (True, False):
+        for d in displays:
+            for v in (d.id, d.connector, d.name):
+                k = _key(v)
+                if k == key if exact else key in k:
+                    return d
+    return None
+
+
+def display_order(names: list[str], displays: list[Display]) -> list[Display]:
+    """The screens these names mean, in their order, those not connected now left out."""
+    out: list[Display] = []
+    for n in names:
+        d = find_display(n, displays)
+        if d is not None and d not in out:
+            out.append(d)
+    return out
+
+
 def display_of(win: WindowInfo, displays: list[Display]) -> Display | None:
     """The display the OS says the window is on, else the one under its centre."""
     if win.connector:

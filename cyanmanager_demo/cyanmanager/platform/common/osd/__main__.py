@@ -1,0 +1,137 @@
+"""The volume symbol's program: reads {"level": 0..1, "muted": bool} lines on its input and
+shows the symbol at the bottom of every screen, then fades it out; it quits when its input
+ends. Never takes focus nor clicks.
+"""
+from __future__ import annotations
+
+import json
+import math
+import sys
+import threading
+from pathlib import Path
+
+from PySide6.QtCore import QObject, QTimer, QVariantAnimation, Qt, Signal
+from PySide6.QtGui import QGuiApplication, QPainter, QPixmap
+from PySide6.QtWidgets import QApplication, QWidget
+
+HERE = Path(__file__).parent
+EDGE = 140          # px above the bottom of the screen's work area
+HOLD_MS = 800       # shown this long, then
+FADE_MS = 465       # it fades out in this long
+UNITS = 16          # squares of the meter
+METER_X, METER_Y = 33, 165
+NUMBER_X, NUMBER_Y = 84, 15      # the volume in %, right-aligned in a box of 3 digits
+
+
+class Symbol(QWidget):
+    def __init__(self, art: dict[str, QPixmap]):
+        super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool
+                         | Qt.X11BypassWindowManagerHint | Qt.WindowTransparentForInput
+                         | Qt.WindowDoesNotAcceptFocus)
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setAttribute(Qt.WA_ShowWithoutActivating)
+        self.art = art
+        self.setFixedSize(art["volume"].size())
+        self.level, self.muted, self.alpha = 0.0, False, 1.0
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setOpacity(self.alpha)
+        p.drawPixmap(0, 0, self.art["mute" if self.muted else "volume"])
+        if not self.muted:
+            meter = self.art["meter"]
+            n = min(UNITS, math.ceil(self.level * UNITS - 1e-9))
+            if n > 0:
+                # the whole meter, clipped: a cropped one is rescaled on a scaled screen,
+                # and its squares shift by a pixel from one level to the next
+                p.save()
+                p.setClipRect(METER_X, METER_Y, meter.width() * n // UNITS, meter.height())
+                p.drawPixmap(METER_X, METER_Y, meter)
+                p.restore()
+            self._number(p, round(self.level * 100))
+        p.end()
+
+    def _number(self, p: QPainter, value: int) -> None:
+        digits = self.art["numbers"]
+        w, h = digits.width(), digits.height() // 10
+        text = str(max(0, value))
+        x = NUMBER_X + w * (3 - len(text))
+        for c in text:
+            p.save()
+            p.setClipRect(x, NUMBER_Y, w, h)
+            p.drawPixmap(x, NUMBER_Y - h * int(c), digits)
+            p.restore()
+            x += w
+
+
+class Osd(QObject):
+    got = Signal(float, bool)
+    done = Signal()
+
+    def __init__(self):
+        super().__init__()
+        self.art = {k: QPixmap(str(HERE / f"{k}.png")) for k in ("volume", "mute", "meter", "numbers")}
+        self.symbols: dict[str, Symbol] = {}
+        self.hold = QTimer(singleShot=True, interval=HOLD_MS)
+        self.hold.timeout.connect(self._fade)
+        self.fade = QVariantAnimation(startValue=1.0, endValue=0.0, duration=FADE_MS)
+        self.fade.valueChanged.connect(self._alpha)
+        self.fade.finished.connect(self._hide)
+        self.got.connect(self.show)
+
+    def _windows(self) -> list[Symbol]:
+        screens = {s.name(): s for s in QGuiApplication.screens()}
+        for name in list(self.symbols):
+            if name not in screens:
+                self.symbols.pop(name).deleteLater()
+        out = []
+        for name, screen in screens.items():
+            w = self.symbols.get(name) or self.symbols.setdefault(name, Symbol(self.art))
+            g = screen.availableGeometry()
+            w.move(g.x() + (g.width() - w.width()) // 2, g.y() + g.height() - EDGE - w.height())
+            out.append(w)
+        return out
+
+    def show(self, level: float, muted: bool) -> None:
+        self.fade.stop()
+        for w in self._windows():
+            w.level, w.muted, w.alpha = level, muted, 1.0
+            w.show()
+            w.raise_()
+            w.update()
+        self.hold.start()
+
+    def _fade(self):
+        self.fade.start()
+
+    def _alpha(self, a):
+        for w in self.symbols.values():
+            w.alpha = float(a)
+            w.update()
+
+    def _hide(self):
+        for w in self.symbols.values():
+            w.hide()
+
+
+def main() -> None:
+    app = QApplication(sys.argv[:1])
+    app.setQuitOnLastWindowClosed(False)
+    osd = Osd()
+    osd.done.connect(app.quit)
+
+    def read():
+        for line in sys.stdin:
+            try:
+                d = json.loads(line)
+                osd.got.emit(float(d.get("level", 0)), bool(d.get("muted", False)))
+            except (ValueError, TypeError):
+                continue
+        osd.done.emit()                         # input ended: CyanManager is gone
+
+    threading.Thread(target=read, daemon=True).start()
+    app.exec()
+
+
+if __name__ == "__main__":
+    main()

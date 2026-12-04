@@ -39,6 +39,11 @@ class DesktopBackend(Protocol):
         """Add a virtual desktop at the end; returns its id."""
         ...
 
+    def set_display_order(self, connectors: Sequence[str]) -> None:
+        """These screens first, in this order, the first one primary; the others keep their
+        order after them. Where the OS has only a primary screen (Windows), the first one is it."""
+        ...
+
 
 class ProcessBackend(Protocol):
     def list_processes(self) -> Sequence[ProcessInfo]: ...

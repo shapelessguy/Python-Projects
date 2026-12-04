@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 @dataclass(frozen=True)
 class Param:
     name: str
-    type: str = "string"          # "string" or "integer"
+    type: str = "string"          # "string", "integer" or "number"
     description: str = ""
     required: bool = True
 
@@ -41,7 +41,10 @@ class Action:
                 if p.required:
                     raise ValueError(f"{self.name} needs {p.name}")
                 continue
-            out[p.name] = int(v) if p.type == "integer" else str(v)
+            try:
+                out[p.name] = (int(v) if p.type == "integer" else float(v) if p.type == "number" else str(v))
+            except (TypeError, ValueError):
+                raise ValueError(f"{self.name}: {p.name} must be a {p.type}")
         return out
 
     def to_dict(self) -> dict:
@@ -60,6 +63,9 @@ def default_actions() -> dict[str, Action]:
         Action("SWITCH_DESKTOP", "Go to a virtual desktop.",
                lambda cm, a: cm.switch_desktop(a["number"]),
                (Param("number", "integer", "the desktop's number, as in Ctrl+F<number>"),)),
+        Action("PRIMARY_SCREEN", "Make a screen the primary one: the first of the list that is connected.",
+               lambda cm, a: cm.set_primary(a["screens"]),
+               (Param("screens", description="screens by priority, comma separated (name, id or port)"),)),
         Action("SWITCH_PROFILE", "Switch to another profile.",
                lambda cm, a: cm.store.switch(a["profile"]),
                (Param("profile", description="the profile's name"),)),

@@ -67,7 +67,7 @@ class HotkeyService:
                  actions: dict[str, Action] | None = None):
         self.cm = cm
         self.backend = backend
-        self.actions = actions if actions is not None else default_actions()
+        self._actions = actions
         self._queue: queue.Queue = queue.Queue()
         self._by_chord: dict[str, list[Binding]] = {}   # chord slug -> bindings to run
         self._grab: dict[str, str | None] = {}          # chord slug -> None if grabbed, else why not
@@ -76,6 +76,20 @@ class HotkeyService:
         self._thread: threading.Thread | None = None
         self.last: dict | None = None                   # the last press: keys, action, ok/error
         self.error: str | None = None                   # the last sync's failure (the OS refused...)
+
+    @property
+    def actions(self) -> dict[str, Action]:
+        """The core's actions, and those the other services offer (actions())."""
+        if self._actions is not None:
+            return self._actions
+        out = default_actions()
+        for s in self.cm.services.all():
+            offer = getattr(type(s), "actions", None)
+            if s is self or not callable(offer):
+                continue
+            for a in offer(s):
+                out[a.name] = a
+        return out
 
     # ------------------------------------------------------------ lifecycle
 

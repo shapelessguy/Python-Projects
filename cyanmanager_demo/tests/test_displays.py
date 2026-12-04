@@ -1,3 +1,5 @@
+import pytest
+
 from cyanmanager.core.displays import place_windows, unique_ids
 from cyanmanager.core.models import Display, Rect, WindowInfo
 
@@ -15,3 +17,19 @@ def test_window_display_from_connector_else_centre():
     w2 = WindowInfo("2", "t", "", 1, Rect(120, 0, 50, 50))
     w3 = WindowInfo("3", "t", "", 1, Rect(500, 500, 10, 10))
     assert [w.display_id for w in place_windows([w1, w2, w3], ds)] == ["a", "b", None]
+
+
+def test_primary_by_priority(cm):
+    from fastapi.testclient import TestClient
+    from cyanmanager.api.server import create_app
+    from cyanmanager.core.store import ProfileError
+    # a screen not connected is skipped: the first connected one becomes primary
+    out = cm.set_primary("HECB350, DP-2")
+    assert [d.connector for d in out if d.primary] == ["DP-2"]
+    cm.set_primary(["dp1"])
+    assert [d.connector for d in cm.displays() if d.primary] == ["DP-1"]
+    with pytest.raises(ProfileError):
+        cm.set_primary("nothing")
+    c = TestClient(create_app(cm))
+    assert c.put("/api/displays/primary", json={"screens": ["DP-2"]}).status_code == 200
+    assert c.put("/api/displays/primary", json={"screens": ["x"]}).status_code == 400

@@ -150,6 +150,16 @@ class KdeDesktop:
     def create_desktop(self, name: str) -> str:
         return self._run(CREATE_DESKTOP_JS, name=name)["id"]
 
+    def set_display_order(self, connectors) -> None:
+        """kscreen's priorities: 1 is the primary screen, then 2, 3..."""
+        out = subprocess.run(["kscreen-doctor", "-j"], capture_output=True, text=True, timeout=5, check=True).stdout
+        outputs = [o for o in json.loads(out).get("outputs", []) if o.get("enabled") and o.get("connected")]
+        rest = sorted((o for o in outputs if o["name"] not in connectors), key=lambda o: o.get("priority") or 99)
+        order = [c for c in connectors if any(o["name"] == c for o in outputs)] + [o["name"] for o in rest]
+        subprocess.run(["kscreen-doctor", *(f"output.{n}.priority.{i}" for i, n in enumerate(order, 1))],
+                       capture_output=True, text=True, timeout=10, check=True)
+        self._primary_at = 0.0
+
     def _run(self, js: str, **args):
         return self.bridge.run(f"const ARGS = {json.dumps(args)};\n{js}")
 

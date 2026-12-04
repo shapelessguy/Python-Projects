@@ -33,6 +33,10 @@ class MoveWindow(BaseModel):
     mode: str = "keep"
 
 
+class Primary(BaseModel):
+    screens: list[str]      # by priority: the first connected one becomes primary
+
+
 class WindowId(BaseModel):
     window_id: str
 
@@ -100,6 +104,13 @@ def create_app(cm: CyanManager, run_services: bool = False) -> FastAPI:
     @app.get("/api/displays")
     async def displays():
         return [d.to_dict() for d in await run_in_threadpool(cm.displays)]
+
+    @app.put("/api/displays/primary")
+    async def set_primary(body: Primary):
+        try:
+            return [d.to_dict() for d in await run_in_threadpool(cm.set_primary, body.screens)]
+        except ProfileError as e:
+            raise HTTPException(status_code=400, detail=str(e))
 
     @app.get("/api/scan")
     async def scan():

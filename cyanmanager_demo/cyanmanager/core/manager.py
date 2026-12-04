@@ -8,6 +8,7 @@ import time
 from .models import (AppDefinition, AppPlacement, Display, InstalledApp, LaunchSpec, Rect, ScanResult, WindowInfo,
                      WindowState)
 from .services import ServiceManager
+from .displays import display_order
 from .layout import capture, desktops_needed, plan
 from .linking import link_installed
 from .placement import place
@@ -34,6 +35,18 @@ class CyanManager:
 
     def displays(self) -> list[Display]:
         return list(take_snapshot(self.platform).displays)
+
+    def set_primary(self, names: list[str] | str) -> list[Display]:
+        """Screens by priority (id, connector or name, whole or in part): the first of them
+        connected becomes primary, the rest follow in this order. Returns the screens."""
+        if isinstance(names, str):
+            names = [n for n in names.split(",")]
+        names = [n.strip() for n in names if n.strip()]
+        found = display_order(names, self.displays())
+        if not found:
+            raise ProfileError(f"none of these screens is connected: {', '.join(names)}")
+        self.platform.desktop.set_display_order([d.connector for d in found])
+        return self.displays()
 
     def scan(self) -> ScanResult:
         return scan_apps(self.platform, self.store.list_apps(), installed=self.installed_apps())

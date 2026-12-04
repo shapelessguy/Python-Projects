@@ -16,9 +16,11 @@ def create() -> Platform:
     from .icons import WindowsIcons
     from .launcher import WindowsLauncher
     from .legacy import upgrade_profile
+    from cyanmanager.services.volume import NAME as VOLUME
+    from .volume import WindowsVolume
 
     catalog = StartMenuCatalog()
     return Platform(key="windows", name="windows", desktop=WinDesktop(), processes=PsutilProcesses(),
                     catalog=catalog, config_dir=config_dir(), rules=WindowsRules(),
-                    upgrade_profile=upgrade_profile, backends={HOTKEYS: WindowsHotkeys()}, icons=WindowsIcons(),
+                    upgrade_profile=upgrade_profile, backends={HOTKEYS: WindowsHotkeys(), VOLUME: WindowsVolume()}, icons=WindowsIcons(),
                     launcher=WindowsLauncher(catalog))

@@ -13,6 +13,7 @@ from cyanmanager.core.models import (DesktopState, Display, InstalledApp, Proces
                                      WindowInfo, WindowState)
 from cyanmanager.core.ports import Platform
 from cyanmanager.services.hotkeys import NAME as HOTKEYS
+from cyanmanager.services.volume import NAME as VOLUME
 from .common.rules import PosixRules
 from .windows.legacy import upgrade_profile
 
@@ -79,6 +80,12 @@ class FakeDesktop:
                 self.window_list[i] = new
                 return
         raise KeyError(window_id)
+
+    def set_display_order(self, connectors):
+        from dataclasses import replace
+        rank = {c: i for i, c in enumerate(connectors)}
+        self.display_list[:] = [replace(d, primary=d.connector == connectors[0]) for d in
+                                sorted(self.display_list, key=lambda d: rank.get(d.connector, len(rank)))]
 
     def close_window(self, window_id):
         """The window goes; its program keeps running (as one with a tray icon would)."""
@@ -156,6 +163,43 @@ class FakeHotkeys:
         return cid is not None
 
 
+class FakeVolume:
+    def __init__(self):
+        self._level, self._muted, self.shown, self.displaying = 0.2, False, [], False
+        self._outputs = {"spdif": "SPDIF-Out", "bt": "Soundcore Life Q30"}
+        self._default = "spdif"
+
+    def level(self) -> float:
+        return self._level
+
+    def set_level(self, level: float) -> None:
+        self._level = level
+
+    def muted(self) -> bool:
+        return self._muted
+
+    def set_muted(self, muted: bool) -> None:
+        self._muted = muted
+
+    def device(self) -> str:
+        return self._outputs[self._default]
+
+    def outputs(self) -> list[dict]:
+        return [{"id": k, "name": v, "default": k == self._default} for k, v in self._outputs.items()]
+
+    def set_output(self, output_id: str) -> None:
+        self._default = output_id
+
+    def start_display(self) -> None:
+        self.displaying = True
+
+    def stop_display(self) -> None:
+        self.displaying = False
+
+    def show(self, level: float, muted: bool) -> None:
+        self.shown.append((level, muted))
+
+
 class FakeIcons:
     """A coloured square for the programs it knows."""
     KNOWN = {"org.mozilla.firefox": "#e66000", "org.kde.konsole": "#333", "python3": "#3776ab"}
@@ -175,5 +219,5 @@ def create(config_dir: Path | None = None) -> Platform:
     return Platform(key="linux", name="fake", desktop=FakeDesktop(), processes=FakeProcesses(),
                     catalog=FakeCatalog(), config_dir=Path(config_dir),
                     rules=PosixRules(), upgrade_profile=upgrade_profile,
-                    backends={HOTKEYS: FakeHotkeys()}, icons=FakeIcons(),
+                    backends={HOTKEYS: FakeHotkeys(), VOLUME: FakeVolume()}, icons=FakeIcons(),
                     launcher=FakeLauncher())

@@ -276,6 +276,38 @@ class WinDesktop:
     def switch_desktop(self, desktop_id: str) -> None:
         self.vd.switch(desktop_id)
 
+    def set_display_order(self, connectors) -> None:
+        """Windows has only a primary screen: the first of them. It is the one at (0, 0), so
+        every screen moves by as much as it is away from there, in one change."""
+        attached: dict[str, win32.DEVMODEW] = {}
+        i = 0
+        while True:
+            dd = win32.DISPLAY_DEVICEW()
+            dd.cb = ctypes.sizeof(dd)
+            if not win32.EnumDisplayDevicesW(None, i, ctypes.byref(dd), 0):
+                break
+            i += 1
+            if dd.StateFlags & win32.DISPLAY_DEVICE_ATTACHED_TO_DESKTOP:
+                dm = win32.DEVMODEW()
+                dm.dmSize = ctypes.sizeof(dm)
+                if win32.EnumDisplaySettingsW(dd.DeviceName, win32.ENUM_CURRENT_SETTINGS, ctypes.byref(dm)):
+                    attached[dd.DeviceName] = dm
+        primary = next((c for c in connectors if c in attached), None)
+        if primary is None:
+            raise RuntimeError(f"none of these screens is attached: {', '.join(connectors)}")
+        dx, dy = attached[primary].dmPosition.x, attached[primary].dmPosition.y
+        if dx == 0 and dy == 0:
+            return
+        for name, dm in sorted(attached.items(), key=lambda kv: kv[0] != primary):
+            dm.dmPosition.x -= dx
+            dm.dmPosition.y -= dy
+            dm.dmFields = win32.DM_POSITION
+            flags = win32.CDS_UPDATEREGISTRY | win32.CDS_NORESET | (win32.CDS_SET_PRIMARY if name == primary else 0)
+            r = win32.ChangeDisplaySettingsExW(name, ctypes.byref(dm), None, flags, None)
+            if r != win32.DISP_CHANGE_SUCCESSFUL:
+                raise RuntimeError(f"Windows refused to move {name}: {r}")
+        win32.ChangeDisplaySettingsExW(None, None, None, 0, None)
+
     def create_desktop(self, name: str) -> str:
         return self.vd.create(name)
 

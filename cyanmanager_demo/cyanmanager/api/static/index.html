@@ -969,7 +969,7 @@ function argInput(i, p, value) {
     return `<select data-arg="${p.name}" data-i="${i}" title="${esc(p.description)}"><option value="">${p.name}…</option>${
       opts.map((o) => `<option${o === v ? " selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
   }
-  return `<input class="arg" data-arg="${p.name}" data-i="${i}" ${p.type === "integer" ? 'type="number" min="1"' : ""} placeholder="${p.name}" title="${esc(p.description)}" value="${esc(v)}">`;
+  return `<input class="arg" data-arg="${p.name}" data-i="${i}" ${p.type === "integer" ? 'type="number" min="1"' : p.type === "number" ? 'type="number" min="0" max="1" step="0.01"' : ""} placeholder="${p.name}" title="${esc(p.description)}" value="${esc(v)}">`;
 }
 
 function renderHotkeys() {
