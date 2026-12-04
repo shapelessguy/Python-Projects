@@ -1,0 +1,276 @@
+"""The core's entry point: what the API, the tray and the CLI call."""
+from __future__ import annotations
+
+import logging
+import threading
+import time
+
+from .models import (AppDefinition, AppPlacement, Display, InstalledApp, LaunchSpec, Rect, ScanResult, WindowInfo,
+                     WindowState)
+from .hotkeys import HotkeyService
+from .services import ServiceManager
+from .layout import capture, desktops_needed, plan
+from .migrate import link_installed
+from .placement import place
+from .ports import Platform
+from .scanner import scan as scan_apps, suggest_app, take_snapshot
+from .store import ProfileError, ProfileStore
+
+log = logging.getLogger(__name__)
+
+
+class CyanManager:
+    CATALOG_TTL = 60.0  # seconds: installed apps change rarely
+
+    def __init__(self, platform: Platform, store: ProfileStore | None = None):
+        self.platform = platform
+        self.store = store or ProfileStore(platform.config_dir)
+        self._catalog: list[InstalledApp] = []
+        self._catalog_at = 0.0
+        self._catalog_lock = threading.Lock()
+        self._icons: dict[tuple[str, str, int], tuple[bytes, str] | None] = {}
+        self.hotkeys = HotkeyService(self, platform.hotkeys)
+        self.services = ServiceManager(self)   # started by whoever stays running (serve)
+        self.services.register(self.hotkeys)
+
+    # ------------------------------------------------------------ scanning
+
+    def displays(self) -> list[Display]:
+        return list(take_snapshot(self.platform).displays)
+
+    def scan(self) -> ScanResult:
+        return scan_apps(self.platform, self.store.list_apps(), installed=self.installed_apps())
+
+    def installed_apps(self, refresh: bool = False) -> list[InstalledApp]:
+        with self._catalog_lock:
+            if refresh or time.monotonic() - self._catalog_at > self.CATALOG_TTL:
+                self._catalog = sorted(self.platform.catalog.list_installed(), key=lambda a: a.name.casefold())
+                self._catalog_at = time.monotonic()
+            return list(self._catalog)
+
+    def _installed_for(self, app_id: str) -> InstalledApp | None:
+        if not app_id:
+            return None
+        key = app_id.casefold()
+        for a in self.installed_apps():
+            if a.id.casefold() == key:
+                return a
+        return None
+
+    def icon(self, app_id: str = "", exe: str = "", size: int = 48) -> tuple[bytes, str] | None:
+        """A program's icon (bytes, MIME type), by its app id and/or its file; remembered."""
+        if self.platform.icons is None or not (app_id or exe):
+            return None
+        key = (app_id, exe, size)
+        if key not in self._icons:
+            hit = self.platform.icons.icon(app_id=app_id, exe=exe, size=size)
+            if hit is None:
+                return None          # not kept: the program may be installed in a moment
+            self._icons[key] = hit
+        return self._icons[key]
+
+    # ------------------------------------------------------------ windows
+
+    def move_window(self, window_id: str, display_id: str, mode: str = "keep") -> dict:
+        """Send a window to a display: kept in proportion, maximized, a half, or centred."""
+        snap = take_snapshot(self.platform)
+        win = next((w for w in snap.windows if w.id == window_id), None)
+        if win is None:
+            raise ProfileError(f"no open window {window_id!r}")
+        displays = {d.id: d for d in snap.displays}
+        if display_id not in displays:
+            raise ProfileError(f"no display {display_id!r}")
+        p = place(win.rect, displays.get(win.display_id), displays[display_id], mode)
+        self.platform.desktop.set_window(window_id, p.rect, p.state, activate=True)
+        return {"rect": p.rect.to_dict() if p.rect else None, "state": str(p.state)}
+
+    def set_window(self, window_id: str, rect: Rect | None = None, state: WindowState | None = None,
+                   activate: bool = True, on_top: bool | None = None) -> None:
+        self.platform.desktop.set_window(window_id, rect, state, activate=activate, on_top=on_top)
+
+    def close_window(self, window_id: str) -> None:
+        """Close a window as its close button does (the program may ask to save first)."""
+        if not any(w.id == window_id for w in take_snapshot(self.platform).windows):
+            raise ProfileError(f"no open window {window_id!r}")
+        self.platform.desktop.close_window(window_id)
+
+    # ------------------------------------------------------------ virtual desktops
+
+    def _desktop(self, snap, number: int):
+        d = next((d for d in snap.desktops if d.number == number), None)
+        if d is None:
+            raise ProfileError(f"there is no desktop {number} (there are {len(snap.desktops)})")
+        return d
+
+    def send_to_desktop(self, window_id: str, numbers: list[int] | int | None) -> None:
+        """Put a window on these virtual desktops (Ctrl+F<number>); empty or None: on all of them."""
+        snap = take_snapshot(self.platform)
+        if not any(w.id == window_id for w in snap.windows):
+            raise ProfileError(f"no open window {window_id!r}")
+        if isinstance(numbers, int):
+            numbers = [numbers]
+        ids = [self._desktop(snap, n).id for n in sorted(set(numbers or []))]
+        self.platform.desktop.set_window(window_id, None, None, desktop_ids=ids)
+
+    def switch_desktop(self, number: int) -> None:
+        self.platform.desktop.switch_desktop(self._desktop(take_snapshot(self.platform), number).id)
+
+    def create_desktop(self) -> int:
+        n = len(take_snapshot(self.platform).desktops) + 1
+        self.platform.desktop.create_desktop(f"Desktop {n}")
+        return n
+
+    # ------------------------------------------------------------ saved layout
+
+    def set_placement(self, name: str, placement: AppPlacement | None) -> AppDefinition:
+        app = self.store.get_app(name)
+        if app is None:
+            raise ProfileError(f"no application named {name!r}")
+        app.placement = placement
+        self.store.put_app(app)
+        return app
+
+    def capture_layout(self, names: list[str] | None = None) -> list[str]:
+        """Save where the running applications' windows are now (all, or those named)."""
+        snap = take_snapshot(self.platform)
+        apps = self.store.list_apps()
+        statuses = {s.name: s for s in scan_apps(self.platform, apps, snap).apps}
+        saved = []
+        for app in apps:
+            if names is not None and app.name not in names:
+                continue
+            wins = statuses[app.name].windows
+            p = capture(wins[0], snap, app.placement) if wins else None
+            if p is not None:
+                app.placement = p
+                saved.append(app)
+        if saved:
+            self.store.put_apps(saved)
+        return [a.name for a in saved]
+
+    def apply_layout(self, names: list[str] | None = None) -> dict:
+        """Put the placed applications' windows where the layout says, creating the
+        virtual desktops it needs first."""
+        apps = [a for a in self.store.list_apps() if names is None or a.name in names]
+        created = []
+        need = desktops_needed(apps)
+        snap = take_snapshot(self.platform)
+        while len(snap.desktops) < need:
+            created.append(self.create_desktop())
+            snap = take_snapshot(self.platform)
+        statuses = scan_apps(self.platform, self.store.list_apps(), snap).apps
+        moves, skipped = plan(apps, list(statuses), list(snap.displays))
+        by_number = {d.number: d.id for d in snap.desktops}
+        moved, failed = [], []
+        for m in moves:
+            ids = [by_number[n] for n in m.desktops]
+            try:
+                self.platform.desktop.set_window(m.window_id, m.rect, WindowState(m.state), desktop_ids=ids,
+                                                 on_top=m.on_top)
+                moved.append(m.app + (" (primary screen: its screen is not connected)" if m.fallback else ""))
+            except Exception as e:
+                failed.append(f"{m.app}: {e}")
+        return {"moved": moved, "skipped": [f"{n}: {r}" for n, r in skipped], "failed": failed,
+                "created_desktops": created}
+
+    # ------------------------------------------------------------ applications
+
+    def link_installed_apps(self) -> list[str]:
+        """Applications with nothing for this OS, given the installed app of the same name."""
+        apps = self.store.list_apps()
+        linked = [a for a in apps if link_installed(a, self.platform.key, self.installed_apps())]
+        if linked:
+            self.store.put_apps(linked)
+        return [a.name for a in linked]
+
+    # ------------------------------------------------------------ start / stop
+
+    def _app(self, name: str) -> AppDefinition:
+        app = self.store.get_app(name)
+        if app is None:
+            raise ProfileError(f"no application named {name!r}")
+        return app
+
+    def start_app(self, name: str) -> LaunchSpec:
+        """Start an application as its Start settings for this OS say; without them, by the
+        installed entry its app id names. Returns what was started."""
+        app, key = self._app(name), self.platform.key
+        st = next((a for a in self.scan().apps if a.name == name), None)
+        if st is not None and st.running:   # a second copy is never what is wanted
+            raise ProfileError(f"{name} is already running" + ("" if st.windows else " (without a window: in the tray?)"))
+        spec = app.launcher(key)
+        if spec.empty:
+            installed = self._installed_for(app.matcher(key).app_id)
+            if installed is None:
+                raise ProfileError(f"{name}: nothing to start it with on {key} (set its Start fields)")
+            spec = LaunchSpec(entry=installed.id)
+        if self.platform.launcher is None:
+            raise ProfileError("this platform cannot start programs yet")
+        self.platform.launcher.launch(spec)
+        if app.placement is not None and app.placement.enabled:
+            threading.Thread(target=self._place_when_shown, args=(name,), name=f"place {name}", daemon=True).start()
+        return spec
+
+    place_timeout = 90.0    # how long a started application's window is waited for
+    place_settle = 0.8      # after it shows: programs often size their window once more
+
+    def _place_when_shown(self, name: str) -> None:
+        """Once the application just started shows a window, put it where the layout says."""
+        end = time.monotonic() + self.place_timeout
+        while time.monotonic() < end:
+            time.sleep(0.5)
+            try:
+                st = next((a for a in self.scan().apps if a.name == name), None)
+            except Exception:
+                continue
+            if st is None:
+                return                     # removed meanwhile
+            if st.windows:
+                time.sleep(self.place_settle)
+                try:
+                    self.apply_layout([name])
+                except Exception:
+                    log.exception("placing %s after its start failed", name)
+                return
+
+    def stop_app(self, name: str, grace: float = 3.0) -> dict:
+        """Close its windows (as their close button does); whatever of it still runs after
+        `grace` seconds is ended, politely then by force."""
+        self._app(name)
+        st = next((a for a in self.scan().apps if a.name == name), None)
+        if st is None or not st.running:
+            return {"closed": 0, "terminated": [], "left": []}
+        closed = 0
+        for w in st.windows:
+            try:
+                self.platform.desktop.close_window(w.id)
+                closed += 1
+            except Exception:
+                pass
+        pids = list(st.pids)
+        end = time.monotonic() + (grace if closed else 0)
+        alive = self.platform.processes.alive(pids)
+        while alive and time.monotonic() < end:
+            time.sleep(0.2)
+            alive = self.platform.processes.alive(pids)
+        left = self.platform.processes.terminate(alive) if alive else []
+        return {"closed": closed, "terminated": [p for p in alive if p not in left], "left": left}
+
+    def app_from_window(self, window_id: str, name: str | None = None, save: bool = True) -> AppDefinition:
+        """Make an application of an open window, placed in the layout where the window is
+        (and save it to the profile)."""
+        snap = take_snapshot(self.platform)
+        win: WindowInfo | None = next((w for w in snap.windows if w.id == window_id), None)
+        if win is None:
+            raise ProfileError(f"no open window {window_id!r}")
+        proc = next((p for p in snap.processes if p.pid == win.pid), None)
+        taken = {a.name for a in self.store.list_apps()}
+        app = suggest_app(self.platform.key, win, proc, self._installed_for(win.app_id), taken)
+        if name:
+            if name in taken:
+                raise ProfileError(f"an application named {name!r} already exists")
+            app.name = name
+        app.placement = capture(win, snap)    # in the layout as it is now
+        if save:
+            self.store.put_app(app)
+        return app

@@ -1,0 +1,70 @@
+import time
+
+from fastapi.testclient import TestClient
+
+from cyanmanager.api.server import create_app
+from cyanmanager.core.hotkeys import Binding
+
+
+def wait_for(cond, timeout=2.0):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if cond():
+            return True
+        time.sleep(0.01)
+    return False
+
+
+class Broken:
+    name, description, default_enabled, available, running = "Broken", "fails", True, None, False
+
+    def start(self):
+        raise RuntimeError("no device")
+
+    def stop(self):
+        pass
+
+
+def test_hotkeys_run_as_a_service_and_follow_the_profile(cm):
+    backend = cm.platform.hotkeys
+    cm.store.put_hotkeys([Binding("F9", "ORDER")])
+    cm.services.start_all()
+    try:
+        assert cm.hotkeys.running and set(backend.held.values()) == {"F9"}
+
+        cm.services.set_enabled("Hotkeys", False)            # off: stopped, keys let go
+        assert not cm.hotkeys.running and backend.held == {}
+        assert cm.store.get_services() == {"Hotkeys": {"enabled": False}}
+
+        cm.store.switch("other")                              # a profile that says nothing: on by default
+        assert wait_for(lambda: cm.hotkeys.running)
+        cm.store.switch("default")                            # back to the one where it is off
+        assert wait_for(lambda: not cm.hotkeys.running)
+    finally:
+        cm.services.stop_all()
+    assert not cm.hotkeys.running
+
+
+def test_a_failing_service_is_reported_not_fatal(cm):
+    cm.services.register(Broken())
+    cm.services.start_all()
+    try:
+        rows = {r["name"]: r for r in cm.services.describe()}
+        assert rows["Broken"]["error"] == "no device" and not rows["Broken"]["running"]
+        assert rows["Hotkeys"]["running"]
+    finally:
+        cm.services.stop_all()
+
+
+def test_api_services(cm):
+    cm.services.start_all()
+    try:
+        c = TestClient(create_app(cm))
+        assert c.get("/api/services").json()[0]["running"] is True
+        r = c.post("/api/services/Hotkeys", json={"enabled": False}).json()
+        assert r[0]["enabled"] is False and r[0]["running"] is False
+        assert c.get("/api/hotkeys").json()["enabled"] is False
+        assert c.post("/api/services/Hotkeys", json={"enabled": True}).json()[0]["running"] is True
+        assert c.post("/api/services/Nope", json={"enabled": True}).status_code == 404
+    finally:
+        cm.services.stop_all()

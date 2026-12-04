@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cyanmanager"
+version = "0.1.0"
+description = "Home and desktop automation: one OS-independent core, a backend per OS"
+requires-python = ">=3.12"
+dependencies = [
+    "psutil>=5.9",
+    "fastapi>=0.110",
+    "uvicorn>=0.29",
+    "dbus-next>=0.2.3; sys_platform == 'linux'",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "httpx>=0.27"]
+
+[project.scripts]
+cyanmanager = "cyanmanager.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["cyanmanager*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.setuptools.package-data]
+"cyanmanager.api" = ["static/*"]

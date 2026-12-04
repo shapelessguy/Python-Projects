@@ -1,0 +1,399 @@
+{
+  "roomserver_settings": {
+    "url": "http://cyanhouse.duckdns.org",
+    "port": 10004,
+    "auto_from": "9:00",
+    "auto_to": "20:00",
+    "active": false
+  },
+  "restart": {
+    "mouse_jiggle": true,
+    "from": "02:00",
+    "to": "07:00",
+    "inactive_delay": "01:00",
+    "active": true
+  },
+  "applications": {
+    "Claude": {
+      "match": {
+        "linux": {
+          "app_id": "",
+          "title": ""
+        }
+      },
+      "launch": {
+        "linux": {
+          "entry": "claude-desktop-unofficial",
+          "command": [],
+          "cwd": "",
+          "elevated": false,
+          "process": "",
+          "args": []
+        }
+      },
+      "startup": false,
+      "placement": {
+        "desktops": [
+          1,
+          2
+        ],
+        "display_id": "hkc-overseas-limited-24n1a-0000000000001-2",
+        "rect": {
+          "x": 960,
+          "y": 628,
+          "width": 960,
+          "height": 452
+        },
+        "state": "normal",
+        "enabled": true,
+        "on_top": false
+      }
+    },
+    "SVP": {
+      "match": {
+        "linux": {
+          "app_id": "SVPManager",
+          "title": ""
+        }
+      },
+      "launch": {
+        "linux": {
+          "entry": "",
+          "command": [
+            "/home/claudiociano/SVP4/SVPManager"
+          ],
+          "cwd": "",
+          "elevated": false,
+          "process": "",
+          "args": []
+        }
+      },
+      "startup": false,
+      "placement": {
+        "desktops": [
+          1
+        ],
+        "display_id": "hisense-electric-co-ltd-hisense-1735156332",
+        "rect": {
+          "x": 0,
+          "y": 781,
+          "width": 550,
+          "height": 578
+        },
+        "state": "normal",
+        "enabled": true,
+        "on_top": false
+      }
+    },
+    "CyanManager": {
+      "match": {
+        "linux": {
+          "app_id": "",
+          "title": "^CyanManager"
+        }
+      },
+      "launch": {
+        "linux": {
+          "entry": "chrome-gicdkkjalcpcfgoekepcelcopokhgleo-Default",
+          "command": [],
+          "cwd": "",
+          "elevated": false,
+          "process": "",
+          "args": []
+        }
+      },
+      "startup": false,
+      "placement": {
+        "desktops": [],
+        "display_id": "hkc-overseas-limited-24n1a-0000000000001-1",
+        "rect": {
+          "x": 100,
+          "y": 52,
+          "width": 1508,
+          "height": 851
+        },
+        "state": "maximized",
+        "enabled": true,
+        "on_top": false
+      }
+    },
+    "Visual Studio Code": {
+      "match": {
+        "linux": {
+          "app_id": "",
+          "title": ""
+        }
+      },
+      "launch": {
+        "linux": {
+          "entry": "com.microsoft.VSCode",
+          "command": [],
+          "cwd": "",
+          "elevated": false,
+          "process": "",
+          "args": []
+        }
+      },
+      "startup": false,
+      "placement": {
+        "desktops": [],
+        "display_id": "hisense-electric-co-ltd-hisense-1735156332",
+        "rect": {
+          "x": 843,
+          "y": 508,
+          "width": 1468,
+          "height": 744
+        },
+        "state": "normal",
+        "enabled": true,
+        "on_top": false
+      }
+    },
+    "Telegram": {
+      "match": {},
+      "launch": {
+        "linux": {
+          "entry": "org.telegram.desktop",
+          "command": [],
+          "cwd": "",
+          "elevated": false,
+          "process": "",
+          "args": []
+        }
+      },
+      "startup": false,
+      "placement": {
+        "desktops": [
+          1
+        ],
+        "display_id": "hkc-overseas-limited-24n1a-0000000000001-2",
+        "rect": {
+          "x": 1,
+          "y": 541,
+          "width": 960,
+          "height": 539
+        },
+        "state": "normal",
+        "enabled": true,
+        "on_top": false
+      }
+    },
+    "WhatsApp Web": {
+      "match": {
+        "linux": {
+          "app_id": "",
+          "title": "^WhatsApp Web*"
+        }
+      },
+      "launch": {
+        "linux": {
+          "entry": "",
+          "command": [
+            "chrome-hnpfjngllnobngcgfapefoaidbinmjnm-Default"
+          ],
+          "cwd": "",
+          "elevated": false,
+          "process": "chrome",
+          "args": []
+        }
+      },
+      "startup": false,
+      "placement": {
+        "desktops": [
+          1
+        ],
+        "display_id": "hkc-overseas-limited-24n1a-0000000000001-2",
+        "rect": {
+          "x": 1,
+          "y": 0,
+          "width": 960,
+          "height": 541
+        },
+        "state": "normal",
+        "enabled": true,
+        "on_top": false
+      }
+    },
+    "Spotify": {
+      "match": {},
+      "launch": {
+        "linux": {
+          "entry": "com.spotify.Client",
+          "command": [],
+          "cwd": "",
+          "elevated": false,
+          "process": "",
+          "args": []
+        }
+      },
+      "startup": false,
+      "placement": {
+        "desktops": [
+          1
+        ],
+        "display_id": "hkc-overseas-limited-24n1a-0000000000001-2",
+        "rect": {
+          "x": 961,
+          "y": 0,
+          "width": 959,
+          "height": 628
+        },
+        "state": "normal",
+        "enabled": true,
+        "on_top": false
+      }
+    }
+  },
+  "threads": {},
+  "hotkeys": [
+    {
+      "keys": "VolumeUp",
+      "action": "VOLUME_UP",
+      "args": {},
+      "enabled": true
+    },
+    {
+      "keys": "VolumeDown",
+      "action": "VOLUME_DOWN",
+      "args": {},
+      "enabled": true
+    },
+    {
+      "keys": "Num0",
+      "action": "ORDER",
+      "args": {},
+      "enabled": true
+    },
+    {
+      "keys": "F1",
+      "action": "ORDER",
+      "args": {},
+      "enabled": true
+    },
+    {
+      "keys": "Num1",
+      "action": "HEADPHONES",
+      "args": {},
+      "enabled": true
+    },
+    {
+      "keys": "Num3",
+      "action": "SPEAKERS",
+      "args": {},
+      "enabled": true
+    },
+    {
+      "keys": "Num9",
+      "action": "SNAPSHOT",
+      "args": {},
+      "enabled": true
+    },
+    {
+      "keys": "Num8",
+      "action": "TURN_ON_MONITORS",
+      "args": {},
+      "enabled": true
+    },
+    {
+      "keys": "Num2",
+      "action": "SHUTDOWN_MONITORS",
+      "args": {},
+      "enabled": true
+    },
+    {
+      "keys": "NumSubtract",
+      "action": "SHOW_ALARM",
+      "args": {},
+      "enabled": true
+    },
+    {
+      "keys": "Num7",
+      "action": "TYPE_PASSWORD",
+      "args": {},
+      "enabled": true
+    },
+    {
+      "keys": "Ctrl+NumSubtract",
+      "action": "SPECIAL",
+      "args": {},
+      "enabled": true
+    },
+    {
+      "keys": "Ctrl+Num1",
+      "action": "LIGHTS_ON",
+      "args": {},
+      "enabled": true
+    },
+    {
+      "keys": "Ctrl+Num2",
+      "action": "LIGHTS_OFF",
+      "args": {},
+      "enabled": true
+    },
+    {
+      "keys": "Ctrl+Num3",
+      "action": "LIGHTS_AUTO",
+      "args": {},
+      "enabled": true
+    },
+    {
+      "keys": "Ctrl+Num4",
+      "action": "TOP_RGB",
+      "args": {},
+      "enabled": true
+    },
+    {
+      "keys": "Ctrl+Num5",
+      "action": "TOP_COL_CHANGE",
+      "args": {},
+      "enabled": true
+    },
+    {
+      "keys": "Ctrl+Num6",
+      "action": "TOP_HEART",
+      "args": {},
+      "enabled": true
+    },
+    {
+      "keys": "Ctrl+Num7",
+      "action": "TOP_POWER",
+      "args": {},
+      "enabled": true
+    },
+    {
+      "keys": "Ctrl+Num8",
+      "action": "TOP_BRIGHT_MINUS",
+      "args": {},
+      "enabled": true
+    },
+    {
+      "keys": "Ctrl+Num9",
+      "action": "TOP_BRIGHT_PLUS",
+      "args": {},
+      "enabled": true
+    },
+    {
+      "keys": "Num6",
+      "action": "AUDIO_POWER",
+      "args": {},
+      "enabled": true
+    },
+    {
+      "keys": "Ctrl+Alt+Num6",
+      "action": "TV_POWER",
+      "args": {},
+      "enabled": true
+    },
+    {
+      "keys": "Alt+Num6",
+      "action": "TV_OK",
+      "args": {},
+      "enabled": true
+    }
+  ],
+  "services": {
+    "Hotkeys": {
+      "enabled": true
+    }
+  }
+}

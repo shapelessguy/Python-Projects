@@ -1,0 +1,1136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CyanManager</title>
+<link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
+<link rel="manifest" href="/static/manifest.webmanifest">
+<meta name="theme-color" content="#0d1117">
+<style>
+  :root {
+    --bg: #0d1117; --panel: #151b23; --line: #263040; --text: #dbe4ee; --muted: #8b98a8;
+    --cyan: #22c3e6; --cyan-dim: #12566a; --violet: #a78bfa; --violet-dim: #3b2f66;
+    --green: #7ee08f; --amber: #f0b45e; --err: #f2777a;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font: 14px/1.4 system-ui, sans-serif; background: var(--bg); color: var(--text); }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 12px 24px; border-bottom: 1px solid var(--line); }
+  header h1 { margin: 0; font-size: 18px; font-weight: 600; } header h1 span { color: var(--cyan); }
+  nav { display: flex; gap: 4px; }
+  nav button { padding: 6px 14px; font-size: 13px; }
+  .subtabs { display: flex; gap: 0; } .subtabs button { border-radius: 0; padding: 5px 16px; font-size: 13px; }
+  .subtabs button:first-child { border-radius: 6px 0 0 6px; } .subtabs button:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
+  .sub { color: var(--muted); }
+  .status { margin-left: auto; color: var(--muted); font-size: 12px; }
+  main { padding: 16px 24px 40px; display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 6px; font-weight: 600; }
+  .hint { color: var(--muted); font-size: 12px; margin: 0 0 10px; }
+  .hint b { color: var(--text); font-weight: 600; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .bar .grow { flex: 1; }
+
+  button { font: inherit; font-size: 12px; color: var(--text); background: #1d2530; border: 1px solid var(--line);
+           border-radius: 6px; padding: 4px 9px; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--cyan); color: #fff; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.on { background: var(--cyan-dim); border-color: var(--cyan); }
+  button.vdb.on { background: var(--violet-dim); border-color: var(--violet); }
+  button.big { font-size: 13px; padding: 7px 14px; }
+  button.primary { background: var(--cyan); border-color: var(--cyan); color: #04212a; font-weight: 600; }
+  button.primary:hover:not(:disabled) { background: #4fd3f0; color: #04212a; }
+  button.num { min-width: 30px; font-weight: 600; }
+  select { font: inherit; font-size: 12px; background: #1d2530; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; }
+
+  /* virtual desktops */
+  #desktops { display: flex; gap: 4px; flex-wrap: nowrap; overflow-x: auto; }
+  /* a desktop: a small screen with its number, its apps below; Ctrl+F<n> in its tooltip */
+  .vd { background: none; border: 1px solid transparent; border-radius: 8px; padding: 6px 8px; cursor: pointer;
+        display: grid; gap: 4px; justify-items: center; align-content: center; min-width: 62px; }
+  .vd:hover { border-color: var(--line); }
+  .vd .mon { position: relative; width: 44px; height: 30px; border: 2px solid var(--muted); border-radius: 4px;
+             display: grid; place-items: center; font-weight: 700; font-size: 14px; margin-bottom: 5px; }
+  .vd .mon::after { content: ""; position: absolute; left: 50%; bottom: -7px; width: 16px; height: 3px; margin-left: -8px;
+                    border-radius: 2px; background: var(--muted); }
+  .vd .c { color: var(--muted); font-size: 11px; white-space: nowrap; }
+  .vd.on .mon { border-color: var(--violet); background: var(--violet-dim); color: #fff; } .vd.on .mon::after { background: var(--violet); }
+  .vd.on, .vd.on:hover { background: none; border-color: transparent; color: inherit; } .vd.on .c { color: #d8ccff; }
+  .vd.ghost .mon { border-style: dashed; }
+  .vd.add .mon { color: var(--muted); font-size: 18px; font-weight: 400; border-style: dashed; }
+
+  /* screens map */
+  #map { position: relative; background: #0a0e13; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; user-select: none; touch-action: none; }
+  .screen { position: absolute; border: 1px solid #36506a; background: #111a24; border-radius: 4px; }
+  .screen .label { position: absolute; left: 8px; bottom: 6px; font-size: 12px; color: var(--muted); pointer-events: none; }
+  .screen .label b { color: var(--cyan); font-size: 15px; margin-right: 6px; }
+  .screen .panel { position: absolute; pointer-events: none;
+                   background: repeating-linear-gradient(45deg, #1c2633 0 4px, #131b25 4px 8px); }
+  #mapwrap { position: relative; }
+  .deskrow { display: flex; gap: 16px; align-items: stretch; height: 92px; }
+  .deskrow #desktops { flex: 0 1 auto; } #padslot { flex: 1 1 auto; display: flex; justify-content: flex-end; min-width: 0; }
+  .ov { position: relative; display: flex; flex-wrap: nowrap; gap: 22px; align-items: center; cursor: default; outline: none; white-space: nowrap;
+        background: rgba(13,17,23,.94); border: 1px solid var(--cyan); border-radius: 10px; padding: 10px 34px 10px 16px; box-sizing: border-box; height: 100%; }
+  .ov .ovctl .wctl { flex-wrap: nowrap; margin: 0; }
+  .wcols { display: flex; gap: 18px; align-items: center; } .wrows { display: grid; gap: 6px; }
+  .wgrid { display: grid; grid-template-columns: repeat(2, auto); gap: 4px; } .wgrid.one { grid-template-columns: auto; margin-left: 8px; }
+  .wcols .shut:not(:disabled):hover { color: var(--err); border-color: var(--err); }
+  .ov .col { display: grid; gap: 4px; justify-items: start; }
+  .ov .lbl { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .ov .srow { display: flex; gap: 3px; }
+  .ov .pad { display: grid; grid-template-columns: repeat(3, 26px); grid-template-rows: repeat(3, 21px); gap: 2px; }
+  .ov .pad button { padding: 0; font-size: 13px; line-height: 1; min-width: 0; }
+  .ov .pad .c { grid-area: 2 / 2; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 13px; }
+  .ov .srow button { min-width: 30px; height: 28px; padding: 0 6px; font-size: 13px; line-height: 1; }
+  .ov .x { position: absolute; top: 3px; right: 4px; border: 0; background: none; color: var(--muted); padding: 2px 4px; }
+  .win { position: absolute; border: 1px solid var(--cyan); background: rgba(34,195,230,.16); border-radius: 3px;
+         overflow: hidden; cursor: grab; font-size: 11px; padding: 3px 5px; color: #e6f8fc; }
+  .win.app { border-color: var(--green); background: rgba(126,224,143,.16); }
+  .win.stopped { border-style: dashed; background: rgba(126,224,143,.06); color: #b8c7b9; }
+  .win.sticky { box-shadow: inset 0 0 0 1px rgba(167,139,250,.7); }
+  .win.max { background-image: repeating-linear-gradient(135deg, transparent 0 8px, rgba(255,255,255,.04) 8px 16px); }
+  .win.dragging { cursor: grabbing; z-index: 100; opacity: .9; }
+  .win.sel { outline: 2px solid #fff; z-index: 50; }
+  .win .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; pointer-events: none; }
+  .geo { font: 500 12px/1.35 ui-monospace, monospace; color: #e8f1f8; font-variant-numeric: tabular-nums; }
+  #detail .changed { border-color: var(--amber) !important; box-shadow: 0 0 0 1px var(--amber); }
+  #detail input[type=checkbox].changed { outline: 2px solid var(--amber); outline-offset: 1px; }
+  #detail input.bad, #detail input.bad.changed { border-color: var(--err) !important; box-shadow: 0 0 0 1px var(--err); }
+  /* only shown: no button look, the current one as a plain filled tag */
+  .ro button, .ro button:hover { pointer-events: none; background: none !important; border-color: transparent !important; box-shadow: none !important; color: var(--muted) !important; }
+  .ro button.on, .ro button.on:hover { background: var(--line) !important; color: var(--text) !important; }
+  .geo i { font-style: normal; color: var(--cyan); margin: 0 3px 0 8px; } .geo i:first-child { margin-left: 0; }
+  .win .geo { display: block; pointer-events: none; text-shadow: 0 1px 2px #000; }
+  .win .t { font-size: 12px; font-weight: 600; }
+  img.ico { width: 16px; height: 16px; object-fit: contain; vertical-align: -3px; margin-right: 6px; }
+  /* a row's icon: a square as tall as its lines, left of them (kept as space when there is none) */
+  .row .name { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; align-items: center; }
+  .row .name > :not(.rico) { grid-column: 2; }
+  img.rico:not([src]) { visibility: hidden; }   /* no icon: the space stays, no empty frame */
+  .row .name > .rico { grid-column: 1; grid-row: 1 / span 3; width: 52px; height: 52px; object-fit: contain; }
+  .path { font-family: ui-monospace, monospace; font-size: 11px; color: var(--muted); }
+  .row .meta .geo { font-size: 12px; }
+  .win .rs { position: absolute; right: 0; bottom: 0; width: 12px; height: 12px; cursor: nwse-resize;
+             background: linear-gradient(135deg, transparent 50%, rgba(255,255,255,.55) 50%); }
+  .guide { position: absolute; pointer-events: none; z-index: 200; background: var(--amber); }
+  .guide.v { width: 1px; top: 0; bottom: 0; } .guide.h { height: 1px; left: 0; right: 0; }
+
+  /* rows */
+  .list { display: grid; gap: 8px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center;
+         background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .row.sel { border-color: var(--cyan); }
+  .row.dim { opacity: .55; }
+  .row .name { flex: 1 1 240px; min-width: 0; overflow: hidden; }
+  .row .title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+  .row .meta { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tag { display: inline-block; font-size: 11px; padding: 0 7px; border-radius: 9px; background: #2a2f38; color: var(--muted); margin-right: 6px; font-weight: 400; }
+  .tag.run { background: #23402a; color: #8fe39c; }
+  .tag.warn { background: #463518; color: var(--amber); }
+  .group { display: flex; gap: 4px; align-items: center; }
+  .ifield { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: center; }
+  .ifield input { font: inherit; font-size: 12px; background: #1d2530; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 7px; width: 100%; }
+  .ifield input:focus { outline: none; border-color: var(--cyan); }
+  .dsec > .ifield .flabel { min-width: 56px; }
+  .row2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+  .wctl { display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: center; margin-top: 2px; }
+  button.ico { display: inline-grid; place-items: center; width: 30px; padding-left: 0; padding-right: 0; }
+  .group .lbl { color: var(--muted); font-size: 11px; margin-right: 3px; text-transform: uppercase; letter-spacing: .04em; }
+  label.chk { display: flex; gap: 5px; align-items: center; font-size: 12px; color: var(--muted); cursor: pointer; }
+
+  /* hotkeys */
+  kbd.chord { display: inline-block; min-width: 130px; text-align: center; font: 600 12px/1 ui-monospace, monospace;
+              background: #0a0e13; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; padding: 7px 10px; cursor: pointer; }
+  kbd.chord:hover { border-color: var(--cyan); }
+  kbd.chord.cap { border-color: var(--amber); color: var(--amber); animation: blink 1s infinite; }
+  @keyframes blink { 50% { opacity: .55; } }
+  .row .act { flex: 1 1 320px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
+  .row .act .desc { color: var(--muted); font-size: 12px; flex-basis: 100%; }
+  input.arg { font: inherit; font-size: 12px; background: #1d2530; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; width: 70px; }
+  .tag.err { background: #4a1f22; color: var(--err); }
+  .tag.off { background: #2a2f38; }
+
+  /* list | details, split by a line; the map's tab shows only the details, under the map */
+  #split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: stretch; }
+  #split.solo { grid-template-columns: minmax(0, 1fr); } #split.solo #lpane { display: none; }
+  #lpane { padding-right: 20px; border-right: 1px solid var(--line); display: grid; gap: 6px; align-content: start; min-height: 60vh; }
+  #lpane h2 { margin: 10px 0 2px; } #lpane h2:first-child { margin-top: 0; }
+  #detail { padding-left: 20px; min-width: 0; }
+  #split.solo #detail { padding-left: 0; }
+  /* under the map: the sections side by side, in one row while they fit */
+  #split.solo .dgrid { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .item { display: grid; grid-template-columns: 40px minmax(0, 1fr); column-gap: 12px; align-items: center; cursor: pointer;
+          background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; }
+  .item:hover { border-color: #36506a; } .item.sel { border-color: var(--cyan); background: #12232c; } .item.dim { opacity: .55; }
+  .item:has(.power) { grid-template-columns: 40px minmax(0, 1fr) auto; }
+  .item .power { grid-column: 3; grid-row: 1 / span 2; width: 34px; height: 34px; padding: 0; font-size: 17px; border-radius: 50%; font-weight: 700; }
+  .item .power.up { background: #1f4a2a; border-color: #3fae5a; color: #8fe39c; }
+  .item .power.down { background: #4a1f22; border-color: #c2484d; color: #ff9b9e; }
+  .item .power:hover:not(:disabled) { filter: brightness(1.3); color: #fff; }
+  .item .rico { grid-row: 1 / span 2; width: 40px; height: 40px; object-fit: contain; }
+  .item .title { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .meta { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dhead { display: flex; gap: 14px; align-items: center; margin-bottom: 4px; }
+  .dhead .rico { width: 44px; height: 44px; object-fit: contain; flex: none; }
+  .dhead .grow { flex: 1; min-width: 0; } .dtitle { font-size: 17px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  input.dname { font: 600 17px/1.3 system-ui, sans-serif; color: var(--text); background: transparent; border: 1px solid transparent;
+                border-radius: 6px; padding: 2px 4px; margin-left: -5px; width: 100%; }
+  input.dname:hover, input.dname:focus { border-color: var(--line); background: #1d2530; outline: none; }
+  .dgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); column-gap: 28px; align-items: start; }
+  .dsec { border-top: 1px solid var(--line); padding: 8px 0 2px; display: grid; gap: 6px; min-width: 0; }
+  .dsec h3 { margin: 0; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .field { display: grid; gap: 3px; } .flabel { font-size: 11px; color: var(--muted); }
+  .field input { font: inherit; font-size: 12px; background: #1d2530; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 7px; width: 100%; }
+  .field input:focus { outline: none; border-color: var(--cyan); }
+  input.mono, .field input.mono { font-family: ui-monospace, monospace; }
+  .rect4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .kv { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 2px 10px; font-size: 12px; }
+  .kv > span:nth-child(odd) { color: var(--muted); } .kv .path { word-break: break-all; }
+  .dfoot { border-top: 1px solid var(--line); padding-top: 12px; }
+  .chks { display: flex; gap: 18px; flex-wrap: wrap; }
+  .dsave { display: flex; gap: 8px; align-items: center; flex: none; } .dsave .power { width: 30px; height: 30px; padding: 0; font-size: 15px; border-radius: 50%; font-weight: 700; }
+  .dsave .power.up { background: #1f4a2a; border-color: #3fae5a; color: #8fe39c; } .dsave .power.down { background: #4a1f22; border-color: #c2484d; color: #ff9b9e; }
+  .dsave .power:hover { filter: brightness(1.3); color: #fff; }
+  button.danger { border-color: #6b2a2d; color: var(--err); } button.danger:hover:not(:disabled) { border-color: var(--err); color: #fff; background: #4a1f22; }
+
+  #toast { position: fixed; right: 20px; top: 64px; background: var(--panel); border: 1px solid var(--line); white-space: pre-line;
+           border-radius: 8px; padding: 10px 14px; opacity: 0; transition: opacity .2s; max-width: 460px; pointer-events: none; z-index: 1000; }
+  #toast.show { opacity: 1; } #toast.err { border-color: var(--err); color: var(--err); }
+</style>
+</head>
+<body>
+<header>
+  <h1><span>Cyan</span>Manager</h1>
+  <nav>
+    <button data-view="layout">Layout</button>
+    <button data-view="live">Live windows</button>
+    <button data-view="hotkeys">Hotkeys</button>
+    <button data-view="services">Services</button>
+  </nav>
+  <label class="sub">Profile <select id="profile"></select></label>
+  <span class="status" id="status">…</span>
+</header>
+<main id="hkview" hidden>
+  <section>
+    <div class="bar" style="margin-bottom:6px">
+      <h2 class="grow">Hotkeys</h2>
+      <button class="big primary" id="hk-add">+ Add hotkey</button>
+    </div>
+    <p class="hint" id="hk-hint"></p>
+    <div class="list" id="hk-list"></div>
+  </section>
+</main>
+<main id="svview" hidden>
+  <section>
+    <h2>Services</h2>
+    <div class="list" id="sv-list"></div>
+  </section>
+</main>
+<main id="winview">
+  <div class="subtabs" id="subtabs"><button data-sub="map">Map</button><button data-sub="list">List</button></div>
+  <section id="deskbar">
+    <div class="bar" style="margin-bottom:6px">
+      <h2 id="desk-title" class="grow">Virtual desktops</h2>
+      <span id="actions" class="bar"></span>
+    </div>
+    <div class="deskrow"><div id="desktops"></div><div id="padslot"></div></div>
+  </section>
+  <section id="screens">
+    <div id="mapwrap"><div id="map"></div></div>
+  </section>
+  <section id="split"><div id="lpane"></div><aside id="detail"></aside></section>
+</main>
+<div id="toast"></div>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const SNAP_PX = 10;   // on the map, in screen pixels
+
+let view = localStorage.getItem("cm.view") || "layout";
+// each window view has a Map (the screens, and the one selected window under them) and a List (all of them)
+const subOf = (v) => localStorage.getItem("cm.sub." + v) || "map";
+let scan = null, layout = null, viewDesk = 1, plannedDesks = 0, selected = null, drag = null, busy = false;
+
+function toast(msg, err = false) {
+  const t = $("#toast"); t.textContent = msg; t.className = "show" + (err ? " err" : "");
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.className = "", err ? 5000 : 3500);
+}
+async function api(method, path, body) {
+  const r = await fetch(path, { method, headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.detail || r.statusText);
+  return data;
+}
+// A move / resize being saved: a look at the server started before it is done is stale
+// (the old rect), and drawn it put the window back for a moment.
+let editGen = 0, committing = 0;
+const saving = (fn) => async () => {
+  committing++; editGen++;
+  try { return await fn(); } finally { committing--; editGen++; }
+};
+async function act(fn, ok) {
+  busy = true;
+  try { const r = await fn(); toast(typeof ok === "function" ? ok(r) : ok); } catch (e) { toast(e.message, true); }
+  busy = false; await refresh(true);
+}
+
+// ------------------------------------------------------------------ data helpers
+function liveWindows() {
+  const out = [];
+  for (const a of scan.apps) for (const w of a.windows) out.push({ ...w, app: a.name });
+  for (const w of scan.unmatched_windows) out.push({ ...w, app: null });
+  return out;
+}
+const status = (name) => scan.apps.find((a) => a.name === name);
+const display = (id) => scan.displays.find((d) => d.id === id);
+const screenNum = (id) => scan.displays.findIndex((d) => d.id === id) + 1;
+const primary = () => scan.displays.find((d) => d.primary) || scan.displays[0];
+const onCurrent = (w) => w.desktop_ids.length === 0 || w.desktop_ids.includes(scan.current_desktop);
+const deskNum = (id) => (scan.desktops.find((d) => d.id === id) || {}).number;
+// desktops shown in the layout: those that exist, those the layout uses, and those planned with "+ Desktop"
+const layoutDeskCount = () => Math.max(scan.desktops.length, layout.desktops_needed, plannedDesks, 1);
+const onDesk = (p, n) => p.desktops.length === 0 || p.desktops.includes(n);
+const deskText = (nums) => nums.length ? `desktop${nums.length > 1 ? "s" : ""} ${nums.join(", ")}` : "all desktops";
+// a desktop button toggles that desktop; the last one cannot be taken away (All puts it everywhere)
+function toggleDesk(nums, k) {
+  if (nums.length === 0) return [k];
+  const next = nums.includes(k) ? nums.filter((x) => x !== k) : [...nums, k].sort((a, b) => a - b);
+  return next.length ? next : null;
+}
+const absRect = (p) => { const d = display(p.display_id); return d && { x: d.rect.x + p.rect.x, y: d.rect.y + p.rect.y, width: p.rect.width, height: p.rect.height }; };
+
+function displayAt(r) {   // the display under the rectangle's centre, else the nearest
+  const cx = r.x + r.width / 2, cy = r.y + r.height / 2;
+  let best = null, bd = Infinity;
+  for (const d of scan.displays) {
+    const dx = Math.max(d.rect.x - cx, 0, cx - (d.rect.x + d.rect.width)), dy = Math.max(d.rect.y - cy, 0, cy - (d.rect.y + d.rect.height));
+    const dist = dx * dx + dy * dy;
+    if (dist < bd) { bd = dist; best = d; }
+  }
+  return best;
+}
+function clampTo(r, d) {
+  const w = Math.min(r.width, d.rect.width), h = Math.min(r.height, d.rect.height);
+  return { x: Math.min(Math.max(r.x, 0), d.rect.width - w), y: Math.min(Math.max(r.y, 0), d.rect.height - h), width: w, height: h };
+}
+async function savePlacement(name, changes) {
+  const app = layout.apps.find((a) => a.name === name);
+  await api("PUT", `/api/applications/${encodeURIComponent(name)}/placement`, { ...app.placement, ...changes });
+}
+
+// ------------------------------------------------------------------ desktops strip
+function renderDesktops() {
+  const box = $("#desktops"); box.innerHTML = "";
+  if (view === "layout") {
+    $("#desk-title").textContent = "Saved layout · desktops";
+    $("#actions").innerHTML = `<button class="big primary" id="apply" title="Move the running applications where the layout says">Apply layout</button>`;
+    $("#apply").onclick = () => act(() => api("POST", "/api/layout/apply", {}), applyReport);
+    for (let n = 1; n <= layoutDeskCount(); n++) {
+      const exists = scan.desktops.some((d) => d.number === n);
+      const count = layout.apps.filter((a) => a.placement && a.placement.desktops.includes(n)).length;
+      const b = document.createElement("button");
+      b.className = "vd" + (n === viewDesk ? " on" : "") + (exists ? "" : " ghost");
+      b.title = `Desktop ${n} · Ctrl+F${n}${exists ? "" : " · created on Apply"}`;
+      b.innerHTML = `<span class="mon">${n}</span><span class="c">${count} app${count === 1 ? "" : "s"}</span>`;
+      b.onclick = () => { if (n !== viewDesk) { viewDesk = n; render(); } };
+      box.appendChild(b);
+    }
+    const add = document.createElement("button"); add.className = "vd add"; add.innerHTML = `<span class="mon">+</span><span class="c">Desktop</span>`;
+    add.title = "Plan another desktop: it is created when the layout is applied";
+    add.onclick = () => { plannedDesks = layoutDeskCount() + 1; viewDesk = plannedDesks; render(); };
+    box.appendChild(add);
+  } else {
+    $("#desk-title").textContent = "Now · virtual desktops";
+    $("#actions").innerHTML = "";
+    for (const d of scan.desktops) {
+      const count = liveWindows().filter((w) => w.desktop_ids.includes(d.id)).length;
+      const b = document.createElement("button");
+      b.className = "vd" + (d.id === scan.current_desktop ? " on" : "");
+      b.title = `${d.name} · Ctrl+F${d.number}`;
+      b.innerHTML = `<span class="mon">${d.number}</span><span class="c">${count} window${count === 1 ? "" : "s"}</span>`;
+      b.onclick = () => act(() => api("POST", "/api/desktops/switch", { number: d.number }), `Switched to ${d.name}`);
+      box.appendChild(b);
+    }
+    const add = document.createElement("button"); add.className = "vd add"; add.innerHTML = `<span class="mon">+</span><span class="c">Desktop</span>`;
+    add.onclick = () => act(() => api("POST", "/api/desktops/create"), "Desktop added");
+    box.appendChild(add);
+  }
+}
+function applyReport(r) {
+  const lines = [];
+  if (r.created_desktops.length) lines.push(`Created desktop ${r.created_desktops.join(", ")}`);
+  lines.push(r.moved.length ? `Placed: ${r.moved.join(", ")}` : "Nothing to place");
+  if (r.skipped.length) lines.push(`Skipped: ${r.skipped.join(", ")}`);
+  if (r.failed.length) lines.push(`Failed: ${r.failed.join(", ")}`);
+  return lines.join("\n");
+}
+
+// ------------------------------------------------------------------ map items
+function mapItems() {
+  if (view === "layout") {
+    return layout.apps.filter((a) => a.placement && onDesk(a.placement, viewDesk) && display(a.placement.display_id))
+      .map((a) => {
+        const p = a.placement, s = status(a.name), running = s && s.running;
+        return {
+          key: a.name, label: a.name, rect: absRect(p), icon: s ? ico(s.app_id, s.exe) : "",
+          cls: "app" + (running ? "" : " stopped") + (p.desktops.length ? "" : " sticky") + (p.state === "maximized" ? " max" : ""),
+          tip: `${a.name}${running ? "" : " (not running)"}${p.enabled ? "" : " · not applied"}`,
+          // the running window, moved directly while the pad is used
+          live: follow && running && p.enabled && s.windows.length ? (r) => {
+            const d = displayAt(r), c = clampTo({ x: r.x - d.rect.x, y: r.y - d.rect.y, width: r.width, height: r.height }, d);
+            sendRect(s.windows[0].id, { x: d.rect.x + c.x, y: d.rect.y + c.y, width: c.width, height: c.height });
+          } : null,
+          // where it can go: inside one screen, as Apply puts it (the map shows what is saved)
+          fit: (r) => { const d = displayAt(r), c = clampTo({ x: r.x - d.rect.x, y: r.y - d.rect.y, width: r.width, height: r.height }, d);
+                        return { x: d.rect.x + c.x, y: d.rect.y + c.y, width: c.width, height: c.height }; },
+          commit: async (r, moved = false) => {
+            const d = displayAt(r);
+            // moved or sized by hand: a maximized / minimized window is a normal one from now on
+            await savePlacement(a.name, { display_id: d.id, state: "normal",
+                                          rect: clampTo({ x: r.x - d.rect.x, y: r.y - d.rect.y, width: r.width, height: r.height }, d) });
+            if (follow && running && p.enabled && !moved) await api("POST", "/api/layout/apply", { names: [a.name] });
+          },
+        };
+      });
+  }
+  return liveWindows().filter((w) => w.state !== "minimized" && onCurrent(w)).map((w) => ({
+    key: w.id, label: w.app || w.title, rect: w.rect, tip: w.title, icon: ico(w.app_id, w.exe),
+    cls: (w.app ? "app" : "") + (w.desktop_ids.length ? "" : " sticky") + (w.state === "maximized" ? " max" : ""),
+    live: (r) => sendRect(w.id, r),
+    commit: (r, moved = false) => moved ? null : api("POST", "/api/windows/set", { window_id: w.id, rect: r, activate: false }),
+  }));
+}
+
+// ------------------------------------------------------------------ map + dragging
+function geometry() {
+  const ds = scan.displays;
+  const minX = Math.min(...ds.map((d) => d.rect.x)), minY = Math.min(...ds.map((d) => d.rect.y));
+  const maxX = Math.max(...ds.map((d) => d.rect.x + d.rect.width)), maxY = Math.max(...ds.map((d) => d.rect.y + d.rect.height));
+  const W = $("#map").clientWidth, k = Math.min((W - 24) / (maxX - minX), 420 / (maxY - minY));
+  return { minX, minY, k, h: (maxY - minY) * k + 24, ox: (W - (maxX - minX) * k) / 2 };   // centred across
+}
+const px = (v, g, axis) => axis === "x" ? g.ox + (v - g.minX) * g.k : 12 + (v - g.minY) * g.k;
+function place(el, r, g) {
+  el.style.left = px(r.x, g, "x") + "px"; el.style.top = px(r.y, g, "y") + "px";
+  el.style.width = Math.max(r.width * g.k, 6) + "px"; el.style.height = Math.max(r.height * g.k, 6) + "px";
+}
+const R = Math.round;
+// the program's icon, by what the scan says of it; gone if there is none
+const rowIco = (appId, exe) => `<img class="rico" alt="" ${(appId || exe) ? `src="/api/icon?${new URLSearchParams({ app_id: appId || "", exe: exe || "", size: 64 })}"` : ""} onerror="this.removeAttribute('src')">`;
+const ico = (appId, exe) => (appId || exe) ? `<img class="ico" alt="" src="/api/icon?${new URLSearchParams({ app_id: appId || "", exe: exe || "" })}" onerror="this.remove()">` : "";
+const geoHTML = (r) => `<i>X</i>${R(r.x)}<i>Y</i>${R(r.y)}<i>W</i>${R(r.width)}<i>H</i>${R(r.height)}`;
+const geoBox = (r) => `<span class="geo"><i>X</i>${R(r.x)}<i>Y</i>${R(r.y)}</span><span class="geo"><i>W</i>${R(r.width)}<i>H</i>${R(r.height)}</span>`;
+
+function renderMap() {
+  const map = $("#map"), g = geometry();
+  map.style.height = g.h + "px"; map.innerHTML = "";
+  scan.displays.forEach((d, i) => {
+    const s = document.createElement("div"); s.className = "screen"; place(s, d.rect, g);
+    s.title = `${d.connector} · ${d.name} · ${d.rect.width}×${d.rect.height}${d.scale !== 1 ? " · " + Math.round(d.scale * 100) + "%" : ""}`;
+    for (const strip of panelStrips(d)) {   // the taskbar/panel: where maximized windows do not go
+      const el = document.createElement("div"); el.className = "panel"; el.title = "Panel";
+      el.style.left = (strip.x - d.rect.x) * g.k + "px"; el.style.top = (strip.y - d.rect.y) * g.k + "px";
+      el.style.width = strip.width * g.k + "px"; el.style.height = strip.height * g.k + "px"; s.appendChild(el); }
+    const l = document.createElement("div"); l.className = "label";
+    l.innerHTML = `<b>${i + 1}</b>${esc(d.connector)}${d.primary ? " · primary" : ""}`;
+    s.appendChild(l); map.appendChild(s);
+  });
+  const items = mapItems();
+  for (const it of items) {
+    const el = document.createElement("div");
+    el.className = "win " + it.cls + (it.key === selected ? " sel" : "");
+    el.dataset.key = it.key;
+    el.innerHTML = `<span class="t">${it.icon || ""}${esc(it.label)}</span><span class="gb">${geoBox(it.rect)}</span><span class="rs"></span>`;
+    el.title = it.tip;
+    place(el, it.rect, g);
+    el.addEventListener("pointerdown", (e) => startDrag(e, el, it, items, g, e.target.classList.contains("rs") ? "resize" : "move"));
+    map.appendChild(el);
+  }
+  lastG = g;
+  syncOverlay(items.find((i) => i.key === selected));
+  map.onpointerdown = (e) => { if (e.target === map || e.target.classList.contains("screen")) { selected = null; render(); } };
+}
+
+// ------------------------------------------------------------------ nudge overlay (as the old Applications tab)
+let lastG = null, pendingCommit = null, repeatTimer = null;
+let step = Number(localStorage.getItem("cm.step") || 10);
+let follow = localStorage.getItem("cm.follow") !== "0";   // layout: the running window follows each change of the pad
+
+// The pad is a strip beside the desktops, above the map: it never covers the map. It is
+// built once per selected window, not on every refresh: rebuilt, the button just clicked
+// was gone and the focus with it, and the arrow keys went nowhere.
+let ovFor = null;
+// screen, state and desktops of the selected item: in the layout its saved placement
+// (changed at once, the running window following), live the window itself
+function posOf(key) {
+  if (view === "layout") {
+    const p = (layout.apps.find((x) => x.name === key) || {}).placement;
+    const s = status(key), w = s && s.running && s.windows[0];
+    return p && { display_id: p.display_id, state: p.state, on_top: !!p.on_top, desktops: p.desktops,
+                  deskCount: Math.max(layoutDeskCount(), ...p.desktops), window: w ? w.id : null };
+  }
+  const w = winById(key);
+  return w && winPos(w);
+}
+// ro: only shown (the List); they are changed from the pad on the Map
+function drawPos(el, key, ro = false) {
+  const c = posOf(key), k = JSON.stringify([view, key, c, ro, follow]);
+  if (!el || el.dataset.k === k) return;
+  el.dataset.k = k;
+  el.innerHTML = c ? windowControls(c, ro) : "";
+  el.classList.toggle("ro", ro);
+  if (!c || ro) return;
+  el.querySelector("[data-close]").onclick = () => act(() => api("POST", "/api/windows/close", { window_id: c.window }), "Window closed");
+  if (view !== "layout") return bindWindowControls(el, winById(key));
+  const p = layout.apps.find((x) => x.name === key).placement, s = status(key);
+  const go = (changes, msg) => act(async () => {
+    await savePlacement(key, changes);
+    if (follow && s && s.running && p.enabled) await api("POST", "/api/layout/apply", { names: [key] });
+  }, msg);
+  el.querySelectorAll("[data-sc]").forEach((b) => b.onclick = () => {
+    const d = display(b.dataset.sc);
+    go({ display_id: d.id, rect: clampTo(p.rect, d) }, `Screen ${screenNum(d.id)}`);
+  });
+  el.querySelectorAll("[data-s]").forEach((b) => b.onclick = () => go({ state: b.dataset.s }, STATE_NAME[b.dataset.s]));
+  el.querySelector("[data-top]").onclick = () => go({ on_top: !p.on_top }, p.on_top ? "Not on top" : "Always on top");
+  el.querySelector("[data-follow]").onclick = () => {
+    follow = !follow; localStorage.setItem("cm.follow", follow ? "1" : "0"); render();
+  };
+  el.querySelectorAll("[data-vd]").forEach((b) => b.onclick = () => {
+    const next = b.dataset.vd === "all" ? [] : toggleDesk(p.desktops, Number(b.dataset.vd));
+    if (!next) return toast("It has to be on some desktop: pick another first, or All", true);
+    go({ desktops: next }, `On ${deskText(next)}`);
+  });
+}
+
+function syncOverlay(it) {
+  const old = $("#ov");
+  if (!it) { old?.remove(); ovFor = null; return; }
+  if (old && ovFor === it.key) { drawPos(old.querySelector(".ovctl"), it.key); return; }
+  old?.remove(); ovFor = it.key;
+  const ov = document.createElement("div"); ov.className = "ov"; ov.id = "ov"; ov.tabIndex = -1;
+  // two crosses, as a keyboard's arrows: move, then size (up / left: smaller, down / right: bigger)
+  const pad = (kind, b) => `<div class="pad" title="${kind === "move" ? "Move" : "Size"}">
+      <button data-n="${kind},0,-1" style="grid-area:1/2" title="${b[0][1]}">${b[0][0]}</button>
+      <button data-n="${kind},-1,0" style="grid-area:2/1" title="${b[1][1]}">${b[1][0]}</button>
+      <span class="c">${b[4]}</span>
+      <button data-n="${kind},1,0" style="grid-area:2/3" title="${b[2][1]}">${b[2][0]}</button>
+      <button data-n="${kind},0,1" style="grid-area:3/2" title="${b[3][1]}">${b[3][0]}</button></div>`;
+  ov.innerHTML = `<div class="ovctl"></div>
+    ${pad("move", [["↑", "Up"], ["←", "Left"], ["→", "Right"], ["↓", "Down"], "✥"])}
+    ${pad("size", [["−", "Shorter"], ["−", "Narrower"], ["+", "Wider"], ["+", "Taller"], "⤡"])}
+    <div class="col"><span class="lbl">Step (px)</span>
+      <div class="srow">${[1, 10, 50].map((v) => `<button data-step="${v}" class="${v === step ? "on" : ""}">${v}</button>`).join("")}</div></div>
+    <button class="x" title="Close (Esc)">✕</button>`;
+  ov.querySelectorAll("[data-n]").forEach((b) => {
+    const [kind, dx, dy] = b.dataset.n.split(",");
+    b.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      nudge(kind, Number(dx), Number(dy));
+      clearTimeout(repeatTimer);
+      repeatTimer = setTimeout(function again() { nudge(kind, Number(dx), Number(dy)); repeatTimer = setTimeout(again, 70); }, 350);
+    });
+  });
+  ov.querySelectorAll("[data-step]").forEach((b) => b.onclick = () => {
+    step = Number(b.dataset.step); localStorage.setItem("cm.step", step);
+    ov.querySelectorAll("[data-step]").forEach((x) => x.classList.toggle("on", Number(x.dataset.step) === step));
+    ov.focus({ preventScroll: true });
+  });
+  ov.querySelector(".x").onclick = () => { selected = null; render(); };
+  drawPos(ov.querySelector(".ovctl"), it.key);
+  $("#padslot").appendChild(ov);
+  if (!document.activeElement || document.activeElement === document.body) ov.focus({ preventScroll: true });
+}
+// keys stay with the page: a click anywhere in the pad that is not on a field keeps the focus in it
+document.addEventListener("pointerup", () => {
+  const ov = $("#ov");
+  if (ov && (!document.activeElement || document.activeElement === document.body)) ov.focus({ preventScroll: true });
+});
+window.addEventListener("pointerup", () => clearTimeout(repeatTimer));
+window.addEventListener("pointercancel", () => clearTimeout(repeatTimer));
+
+function setLocal(key, r) {   // shown at once; saved a moment after the last click
+  if (view === "layout") {
+    const a = layout.apps.find((x) => x.name === key), d = display(a.placement.display_id);
+    a.placement = { ...a.placement, rect: { x: r.x - d.rect.x, y: r.y - d.rect.y, width: r.width, height: r.height } };
+  } else {
+    for (const w of [...scan.apps.flatMap((a) => a.windows), ...scan.unmatched_windows]) if (w.id === key) w.rect = r;
+  }
+}
+
+// One request in flight per window move; a step made meanwhile replaces the waiting one,
+// so the window keeps up with the keys instead of queueing behind them.
+const liveSend = { busy: false, next: null };
+async function sendRect(windowId, r) {
+  liveSend.next = { windowId, r };
+  if (liveSend.busy) return;
+  liveSend.busy = true;
+  while (liveSend.next) {
+    const { windowId: id, r: rect } = liveSend.next; liveSend.next = null;
+    try { await api("POST", "/api/windows/set", { window_id: id, rect, activate: false }); } catch (e) { toast(e.message, true); }
+  }
+  liveSend.busy = false;
+}
+
+function nudge(kind, dx, dy) {
+  const it = mapItems().find((i) => i.key === selected);
+  if (!it) return;
+  const r = { ...it.rect };
+  if (kind === "move") { r.x += dx * step; r.y += dy * step; }
+  else { r.width = Math.max(100, r.width + dx * step); r.height = Math.max(60, r.height + dy * step); }
+  if (it.fit) Object.assign(r, it.fit(r));
+  setLocal(it.key, r); editGen++;
+  const el = document.querySelector(`#map .win[data-key="${CSS.escape(it.key)}"]`);
+  if (el && lastG) { place(el, r, lastG); el.querySelector(".gb").innerHTML = geoBox(r); }
+  it.live?.(r);   // the window moves now; what is saved, a moment after the last step
+  clearTimeout(pendingCommit);
+  pendingCommit = setTimeout(async () => {
+    pendingCommit = null;
+    const cur = mapItems().find((i) => i.key === it.key);
+    try { if (cur) await saving(() => cur.commit(cur.rect, true))(); } catch (e) { toast(e.message, true); }
+    if (!pendingCommit) refresh();
+  }, 400);
+}
+
+document.addEventListener("keydown", (e) => {
+  if (!selected || e.target.closest?.("input,select,textarea")) return;
+  if (subOf(view) !== "map" || !["layout", "live"].includes(view)) return;
+  if (e.key === "Escape") { selected = null; render(); return; }
+  const dir = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
+  if (!dir) return;
+  e.preventDefault();
+  nudge(e.shiftKey ? "size" : "move", dir[0], dir[1]);
+});
+
+function panelStrips(d) {
+  const r = d.rect, w = d.work_area;
+  if (!w) return [];
+  const out = [];
+  if (w.y > r.y) out.push({ x: r.x, y: r.y, width: r.width, height: w.y - r.y });
+  if (w.y + w.height < r.y + r.height) out.push({ x: r.x, y: w.y + w.height, width: r.width, height: r.y + r.height - (w.y + w.height) });
+  if (w.x > r.x) out.push({ x: r.x, y: w.y, width: w.x - r.x, height: w.height });
+  if (w.x + w.width < r.x + r.width) out.push({ x: w.x + w.width, y: w.y, width: r.x + r.width - (w.x + w.width), height: w.height });
+  return out;
+}
+
+function snapLines(items, self) {
+  const xs = [], ys = [];
+  for (const d of scan.displays) {
+    for (const a of [d.rect, d.work_area].filter(Boolean)) {
+      xs.push(a.x, a.x + a.width, a.x + Math.round(a.width / 2));
+      ys.push(a.y, a.y + a.height, a.y + Math.round(a.height / 2));
+    }
+  }
+  for (const it of items) if (it !== self) { xs.push(it.rect.x, it.rect.x + it.rect.width); ys.push(it.rect.y, it.rect.y + it.rect.height); }
+  return { xs, ys };
+}
+function snapAxis(start, size, lines, thr, edges) {   // edges: which of start/end may snap
+  let best = null;
+  for (const v of lines) {
+    if (edges.start && Math.abs(v - start) <= thr && (!best || Math.abs(v - start) < best.d)) best = { d: Math.abs(v - start), shift: v - start, at: v };
+    if (edges.end && Math.abs(v - (start + size)) <= thr && (!best || Math.abs(v - (start + size)) < best.d)) best = { d: Math.abs(v - (start + size)), shift: v - (start + size), at: v };
+  }
+  return best;
+}
+
+function startDrag(e, el, it, items, g, kind) {
+  if (e.button !== 0) return;
+  e.preventDefault(); e.stopPropagation();
+  el.setPointerCapture(e.pointerId);
+  selected = it.key;
+  const base = { ...it.rect }, lines = snapLines(items, it), thr = SNAP_PX / g.k;
+  const st = { acc: { x: 0, y: 0 }, lx: e.clientX, ly: e.clientY, moved: false, rect: base };
+  drag = st;
+  el.classList.add("dragging");
+  const map = $("#map");
+  const clearGuides = () => map.querySelectorAll(".guide").forEach((x) => x.remove());
+  el.onpointermove = (ev) => {
+    const f = ev.ctrlKey ? 0.25 : 1;
+    st.acc.x += (ev.clientX - st.lx) * f / g.k; st.acc.y += (ev.clientY - st.ly) * f / g.k;
+    st.lx = ev.clientX; st.ly = ev.clientY;
+    if (Math.abs(st.acc.x) + Math.abs(st.acc.y) > 2 / g.k) st.moved = true;
+    let r = kind === "move"
+      ? { x: base.x + st.acc.x, y: base.y + st.acc.y, width: base.width, height: base.height }
+      : { x: base.x, y: base.y, width: Math.max(160, base.width + st.acc.x), height: Math.max(100, base.height + st.acc.y) };
+    clearGuides();
+    if (!ev.ctrlKey) {
+      const edges = kind === "move" ? { start: true, end: true } : { start: false, end: true };
+      const sx = snapAxis(r.x, r.width, lines.xs, thr, edges), sy = snapAxis(r.y, r.height, lines.ys, thr, edges);
+      if (sx) { if (kind === "move") r.x += sx.shift; else r.width += sx.shift; guide("v", px(sx.at, g, "x")); }
+      if (sy) { if (kind === "move") r.y += sy.shift; else r.height += sy.shift; guide("h", px(sy.at, g, "y")); }
+    }
+    r = { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) };
+    if (it.fit) r = it.fit(r);
+    st.rect = r; place(el, r, g);
+    el.querySelector(".gb").innerHTML = geoBox(r) + (ev.ctrlKey ? '<span class="geo"><i>precise</i></span>' : "");
+  };
+  function guide(dir, pos) {
+    const d = document.createElement("div"); d.className = "guide " + dir;
+    if (dir === "v") d.style.left = pos + "px"; else d.style.top = pos + "px";
+    map.appendChild(d);
+  }
+  el.onpointerup = el.onpointercancel = async () => {
+    el.onpointermove = el.onpointerup = el.onpointercancel = null;
+    clearGuides(); drag = null;
+    if (!st.moved) { render(); return; }
+    setLocal(it.key, st.rect);   // drawn where it was dropped until the server says so too
+    await act(saving(() => it.commit(st.rect)), view === "layout" ? `${it.label}: saved in the layout` : `${it.label}: moved`);
+  };
+}
+
+// ------------------------------------------------------------------ list + details (as the old Applications tab)
+let appDefs = {}, osKey = "linux";
+const enc = encodeURIComponent;
+const winById = (id) => liveWindows().find((w) => w.id === id);
+const ifield = (label, html) => `<label class="ifield"><span class="flabel">${label}</span>${html}</label>`;   // label beside its box
+const field = (label, html) => `<label class="field"><span class="flabel">${label}</span>${html}</label>`;
+const words = (s) => (s.match(/"[^"]*"|\S+/g) || []).map((x) => x.replace(/^"(.*)"$/, "$1"));
+// a command as program + arguments: an interpreter's program is the interpreter and its script
+const INTERP = /^(python|pythonw|py|node|bash|sh|zsh|perl|ruby|pwsh|powershell)(\d+(\.\d+)*)?(\.exe)?$/i;
+const baseName = (p) => (p || "").split(/[\\/]/).pop();
+function progSplit(cmd) {
+  if (!cmd.length) return [[], []];
+  if (!INTERP.test(baseName(cmd[0]))) return [cmd.slice(0, 1), cmd.slice(1)];
+  let i = 1;
+  while (i < cmd.length && cmd[i].startsWith("-")) i++;
+  return [cmd.slice(0, i + 1), cmd.slice(i + 1)];
+}
+const progArgs = (l) => l.entry ? (l.args || []) : progSplit(l.command || [])[1];
+let installed = [];
+let draft = null;      // the application whose details have unsaved edits: that panel is not redrawn
+async function loadInstalled() {
+  installed = await api("GET", "/api/installed");
+  let dl = document.getElementById("installed-list");
+  if (!dl) { dl = document.createElement("datalist"); dl.id = "installed-list"; document.body.append(dl); }
+  dl.innerHTML = installed.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("");
+}
+const joinWords = (xs) => (xs || []).map((x) => /\s/.test(x) ? `"${x}"` : x).join(" ");
+const desksOf = (w) => w.desktop_ids.length ? "desktop " + w.desktop_ids.map(deskNum).join(", ") : "all desktops";
+
+function renderList() {
+  const box = $("#lpane"); box.innerHTML = "";
+  const head = (t) => box.insertAdjacentHTML("beforeend", `<h2>${t}</h2>`);
+  const item = (key, icon, title, meta, dim = false, side = "") => {
+    const el = document.createElement("div");
+    el.className = "item" + (key === selected ? " sel" : "") + (dim ? " dim" : "");
+    el.innerHTML = `${icon}<div class="title">${title}</div><div class="meta">${meta}</div>${side}`;
+    el.onclick = (e) => { if (!e.target.closest("button")) { selected = key; render(); } };
+    box.appendChild(el);
+    return el;
+  };
+  if (view === "layout") {
+    head(`Applications (${layout.apps.length})`);
+    for (const a of layout.apps) {
+      const p = a.placement, s = status(a.name), running = s && s.running;
+      const el = item(a.name, rowIco(s && s.app_id, s && s.exe), esc(a.name),
+        (p ? `screen ${screenNum(p.display_id) || "?"} · ${deskText(p.desktops)}${p.enabled ? "" : " · not applied"}` : "not in the layout"),
+        false, `<button class="power ${running ? "up" : "down"}" title="${running ? "Running: click to shut it down" : "Down: click to start it"}">⏻</button>`);
+      el.querySelector(".power").onclick = () => running
+        ? act(() => api("POST", `/api/applications/${enc(a.name)}/stop`),
+              (r) => r.left.length ? `${a.name}: still running (${r.left.join(", ")})` : `${a.name} shut down`)
+        : act(() => api("POST", `/api/applications/${enc(a.name)}/start`), `${a.name} starting`);
+    }
+    head(`Open windows not in the profile (${scan.unmatched_windows.length})`);
+    for (const w of scan.unmatched_windows)
+      item(w.id, rowIco(w.app_id, w.exe), esc(w.title), `${esc(w.app_id || w.process_name)} · screen ${screenNum(w.display_id) || "?"} · ${desksOf(w)}`);
+  } else {
+    const ws = liveWindows().sort((a, b) => onCurrent(b) - onCurrent(a));
+    head(`Open windows (${ws.length})`);
+    for (const w of ws)
+      item(w.id, rowIco(w.app_id, w.exe), (w.app ? `<span class="tag run">${esc(w.app)}</span>` : "") + esc(w.title),
+        `<span class="tag">${w.state}</span>screen ${screenNum(w.display_id) || "?"} · ${desksOf(w)}`, !onCurrent(w));
+  }
+}
+
+function renderDetail(force = false) {
+  const box = $("#detail");
+  if (draft && draft !== selected) draft = null;              // another selection: its edits are dropped
+  // not under the user's hands: while it has unsaved edits, or something in it has the focus
+  if (!force && selected && box.dataset.sel === selected && (draft === selected || box.contains(document.activeElement) && document.activeElement.matches("input:not([type=checkbox]), select, textarea"))) return;
+  const a = view === "layout" && selected ? layout.apps.find((x) => x.name === selected) : null;
+  const w = !a && selected ? winById(selected) : null;
+  // rebuilt only when what it shows changed: a redraw drops a text selection
+  const st = a && status(a.name);
+  const key = JSON.stringify(a ? [view, subOf(view), a, st && [st.running, st.configured, st.app_id, st.exe, st.windows[0] && [st.windows[0].title, st.windows[0].pid]], appDefs[a.name], osKey, installed.length, scan.displays.length, layoutDeskCount()] : [view, subOf(view), w]);
+  if (!force && box.dataset.sel === (selected || "") && box.dataset.key === key) return;
+  box.dataset.sel = selected || ""; box.dataset.key = key;
+  if (a) appDetail(box, a); else if (w) windowDetail(box, w); else box.innerHTML = "";
+}
+
+// where: false in an application's details, whose Layout section says where it goes
+// where: false in an application's details, whose Layout section says where it goes
+function windowInfo(w, where = true) {
+  return `<div class="kv">
+    <span>Title</span><span>${esc(w.title)}</span>
+    ${where ? `<span>Where</span><span>screen ${screenNum(w.display_id) || "?"} · ${desksOf(w)} · ${w.state}</span>
+    <span>Rect</span><span class="geo">${geoHTML(w.rect)}</span>` : ""}
+    <span>Program</span><span class="path">${esc(w.exe || "?")}</span>
+    <span>App id</span><span class="path">${esc(w.app_id || "—")}</span>
+    <span>PID</span><span>${w.pid}</span></div>`;
+}
+
+// the window's state, as icons (as a title bar draws them)
+const ICON_STATE = {
+  normal: `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="5.5" width="8" height="8"/><path d="M5.5 5.5v-3h8v8h-3"/></svg>`,
+  maximized: `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="2.5" width="11" height="11"/></svg>`,
+  minimized: `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 12.5h10"/></svg>`,
+};
+const STATE_NAME = { normal: "Restore", maximized: "Maximize", minimized: "Minimize" };
+const ICON_FOLLOW = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M6.5 9.5l3-3M7 4.5l1.2-1.2a2.5 2.5 0 0 1 3.5 3.5L10.5 8M9 11.5l-1.2 1.2a2.5 2.5 0 0 1-3.5-3.5L5.5 8"/></svg>`;
+const ICON_CLOSE = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>`;
+const ICON_TOP = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M6 2.5h4M7 2.5v4L4.5 9.5h7L9 6.5v-4M8 9.5v4.5"/></svg>`;
+
+// where a window is (w) or is to go (a placement): screen, state, desktop numbers ([]: all)
+const winPos = (w) => ({ window: w.id, display_id: w.display_id, state: w.state, on_top: w.on_top, desktops: w.desktop_ids.map(deskNum).filter(Boolean), deskCount: scan.desktops.length });
+// c.window: the window to close (none: nothing to close); ro: only shown
+function windowControls(c, ro = false) {
+  const btn = (cls, on, attr, title, icon) => `<button class="ico${on ? " on" : ""}${cls}" ${attr} title="${title}">${icon}</button>`;
+  return `<div class="wcols"><div class="wrows">
+    <div class="wctl"><div class="group"><span class="lbl">Screen</span>${scan.displays.map((d, i) =>
+      `<button class="num${d.id === c.display_id ? " on" : ""}" data-sc="${d.id}">${i + 1}</button>`).join("")}</div></div>
+    <div class="wctl"><div class="group"><span class="lbl">Desktop</span>${Array.from({ length: c.deskCount }, (_, i) => i + 1).map((n) =>
+      `<button class="num vdb${c.desktops && c.desktops.includes(n) ? " on" : ""}" data-vd="${n}" title="Ctrl+F${n}">${n}</button>`).join("")}
+      <button class="vdb${c.desktops && !c.desktops.length ? " on" : ""}" data-vd="all">All</button></div></div></div>
+    <div class="wgrid">${Object.keys(ICON_STATE).map((st) => btn("", c.state === st, `data-s="${st}"`, STATE_NAME[st], ICON_STATE[st])).join("")}
+      ${ro ? "" : `<button class="ico shut" data-close title="Close the window"${c.window ? "" : " disabled"}>${ICON_CLOSE}</button>`}</div>
+    <div class="wgrid one">${btn("", c.on_top, "data-top", "Always on top", ICON_TOP)}
+      ${!ro && view === "layout" ? btn("", follow, "data-follow", "Move the window with each change", ICON_FOLLOW) : ""}</div></div>`;
+}
+
+function bindWindowControls(box, w) {
+  box.querySelectorAll("[data-vd]").forEach((b) => b.onclick = () => {
+    const cur = w.desktop_ids.map(deskNum).filter(Boolean);
+    const next = b.dataset.vd === "all" ? [] : toggleDesk(cur, Number(b.dataset.vd));
+    if (!next) return toast("A window has to be on some desktop: pick another first, or All", true);
+    act(() => api("POST", "/api/windows/desktop", { window_id: w.id, numbers: next }), `On ${deskText(next)}`);
+  });
+  box.querySelectorAll("[data-sc]").forEach((b) => b.onclick = () =>
+    act(() => api("POST", "/api/windows/move", { window_id: w.id, display_id: b.dataset.sc }), `Sent to screen ${screenNum(b.dataset.sc)}`));
+  box.querySelectorAll("[data-s]").forEach((b) => b.onclick = () =>
+    act(() => api("POST", "/api/windows/set", { window_id: w.id, state: b.dataset.s, activate: false }), STATE_NAME[b.dataset.s]));
+  box.querySelector("[data-top]").onclick = () =>
+    act(() => api("POST", "/api/windows/set", { window_id: w.id, on_top: !w.on_top, activate: false }), w.on_top ? "Not on top" : "Always on top");
+}
+
+function windowDetail(box, w) {
+  const inLayout = view === "layout";
+  box.innerHTML = `
+    <div class="dhead">${rowIco(w.app_id, w.exe)}<div class="grow"><div class="dtitle">${esc(w.app || w.title)}</div>
+      <div class="meta">${w.app ? '<span class="tag run">in the profile</span>' : '<span class="tag">not in the profile</span>'}</div></div></div>
+    <div class="dsec"><h3>Window</h3>${windowInfo(w)}${inLayout || subOf(view) === "map" ? "" : `<div data-pos></div>`}</div>
+    ${w.app ? "" : `<div class="dfoot"><button class="primary big" data-add>+ Add to the profile</button></div>`}`;
+  if (box.querySelector("[data-pos]")) drawPos(box.querySelector("[data-pos]"), w.id, true);
+  box.querySelector("[data-add]")?.addEventListener("click", () => act(async () => {
+    const name = Object.keys(await api("POST", "/api/applications/from_window", { window_id: w.id }))[0];
+    if (inLayout) selected = name;
+    return name;
+  }, (name) => `Added "${name}"`));
+}
+
+function appDetail(box, a) {
+  const p = a.placement, s = status(a.name), running = s && s.running, w = running ? s.windows[0] : null;
+  const def = appDefs[a.name] || {}, m = (def.match || {})[osKey] || {}, l = (def.launch || {})[osKey] || {};
+  const input = (attr, v, cls = "", ph = "") => `<input ${attr} class="${cls}" value="${esc(v ?? "")}"${ph ? ` placeholder="${esc(ph)}"` : ""}>`;
+  const progText = l.entry || joinWords(progSplit(l.command || [])[0]);
+  box.innerHTML = `
+    <div class="dhead">${rowIco(s && s.app_id, s && s.exe)}<div class="grow">
+      <input class="dname" data-f="name" value="${esc(a.name)}" title="Rename">
+      <div class="meta">${
+        s && !s.configured ? `<span class="tag warn">not set up for ${osKey}</span>` : ""}${p && !display(p.display_id) ? '<span class="tag warn">screen not connected</span>' : ""}</div></div>
+      <div class="dsave"><button class="power ${running ? "up" : "down"}" data-power title="${running ? "Running: click to shut it down" : "Down: click to start it"}">⏻</button>
+        <button data-discard hidden>Discard</button><button class="primary" data-save disabled>Save</button>
+        <button class="danger" data-delete>Remove application</button></div></div>
+
+    <div class="dgrid">
+    <div class="dsec"><h3>Window · ${osKey}</h3>${w ? windowInfo(w, false) : `<div class="meta">No window open</div>`}
+      ${ifield("Title regex", input('data-f="title"', m.title || "", "mono", "empty: any window of the program"))}</div>
+
+    <div class="dsec"><h3>Layout</h3>${!p ? `<button data-place>+ Add to the layout</button>` : `<div class="kv">
+      <span>Desktops</span><span>${deskText(p.desktops)}</span>
+      <span>Screen</span><span>${screenNum(p.display_id) || "?"}${display(p.display_id) ? "" : " · not connected: primary on Apply"}</span>
+      <span>State</span><span>${p.state}${p.on_top ? " · on top" : ""}</span>
+      <span>Rect</span><span class="geo">${geoHTML(p.rect)}</span>
+      <span>Apply</span><span>${p.enabled ? "yes" : "no: left alone"}</span></div>`}
+      ${p && subOf(view) !== "map" ? `<div data-pos></div>` : ""}</div>
+
+    <div class="dsec"><h3>Program · ${osKey}</h3>
+      ${ifield("Program", input('data-f="prog" list="installed-list"', progText, "mono", "an installed app, or a program / script"))}
+      ${ifield("Args", input('data-f="args"', joinWords(progArgs(l)), "mono"))}
+      <div class="row2">${ifield("Folder", input('data-f="cwd"', l.cwd, "mono"))}
+      ${ifield("Process", input('data-f="process"', l.process, "mono", "if not the program's"))}</div>
+      <div class="chks"><label class="chk"><input type="checkbox" data-f="elevated" ${l.elevated ? "checked" : ""}>Run as administrator</label>
+      <label class="chk"><input type="checkbox" data-f="startup" ${def.startup ? "checked" : ""}>Start with CyanManager</label></div></div>
+    </div>`;
+
+  // edits stay here (the page does not redraw this panel meanwhile) until Save;
+  // Save is on only while something differs from what is saved
+  const F = (k) => box.querySelector(`[data-f="${k}"]`);
+  const formState = () => JSON.stringify([...box.querySelectorAll("[data-f]")].map((i) => i.type === "checkbox" ? i.checked : i.value.trim()));
+  const saved = formState();
+  const markDirty = () => {
+    const dirty = formState() !== saved;
+    draft = dirty ? a.name : null;
+    box.querySelector("[data-save]").disabled = !dirty;
+    box.querySelector("[data-discard]").hidden = !dirty;
+    // a box that differs from what is saved has a yellow border
+    box.querySelectorAll("[data-f]").forEach((i) => i.classList.toggle("changed", (i.type === "checkbox" ? i.checked : i.value.trim()) !== i._saved));
+  };
+  box.querySelectorAll("[data-f]").forEach((i) => { i._saved = i.type === "checkbox" ? i.checked : i.value.trim(); });
+  box.querySelector("[data-power]").onclick = () => running
+    ? act(() => api("POST", `/api/applications/${enc(a.name)}/stop`),
+          (r) => r.left.length ? `${a.name}: still running (${r.left.join(", ")})` : `${a.name} shut down`)
+    : act(() => api("POST", `/api/applications/${enc(a.name)}/start`), `${a.name} starting`);
+  box.querySelectorAll("[data-f]").forEach((i) => { i.oninput = markDirty; i.onchange = markDirty; });
+  // a title regex that is not one has a red border
+  const tryTitle = () => {
+    let bad = false;
+    try { new RegExp(F("title").value.trim()); } catch { bad = true; }
+    F("title").classList.toggle("bad", bad);
+  };
+  F("title").addEventListener("input", tryTitle); tryTitle();
+
+  if (box.querySelector("[data-pos]")) drawPos(box.querySelector("[data-pos]"), a.name, true);
+
+  box.querySelector("[data-discard]").onclick = () => { draft = null; renderDetail(true); };
+  box.querySelector("[data-save]").onclick = () => {
+    const d = structuredClone(appDefs[a.name] || {});
+    d.match = d.match || {}; d.launch = d.launch || {};
+    const M = d.match[osKey] = d.match[osKey] || {}, L = d.launch[osKey] = d.launch[osKey] || {};
+    const prog = F("prog").value.trim(), args = words(F("args").value);
+    const hit = installed.find((x) => x.id === prog) || installed.find((x) => x.name === prog);
+    if (!prog) { L.entry = ""; L.command = []; L.args = []; }
+    else if (hit) { L.entry = hit.id; L.command = []; L.args = args; }
+    else { L.entry = ""; L.command = [...words(prog), ...args]; L.args = []; }
+    L.elevated = F("elevated").checked; L.cwd = F("cwd").value.trim(); L.process = F("process").value.trim();
+    M.title = F("title").value.trim(); delete M.title_include; delete M.title_exclude;
+    d.startup = F("startup").checked;
+    d.placement = (layout.apps.find((x) => x.name === a.name) || {}).placement || null;   // as the pad left it
+    const name = F("name").value.trim() || a.name;
+    act(async () => {
+      await api("PUT", `/api/applications/${enc(a.name)}${name !== a.name ? `?rename_to=${enc(name)}` : ""}`, d);
+      draft = null; selected = name;
+    }, `${name}: saved`);
+  };
+  box.querySelector("[data-place]")?.addEventListener("click", () => act(async () => {
+    // where its window is; without one, the middle of the primary screen
+    if (w) return api("POST", "/api/layout/capture", { names: [a.name] });
+    const d = scan.displays.find((x) => x.primary) || scan.displays[0];
+    const width = Math.round(d.rect.width * 0.6), height = Math.round(d.rect.height * 0.6);
+    return api("PUT", `/api/applications/${enc(a.name)}/placement`, { display_id: d.id, desktops: [viewDesk],
+      rect: { x: Math.round((d.rect.width - width) / 2), y: Math.round((d.rect.height - height) / 2), width, height } });
+  }, `${a.name}: in the layout`));
+  box.querySelector("[data-delete]").onclick = () => {
+    if (!confirm(`Remove ${a.name} from this profile?`)) return;
+    act(async () => { await api("DELETE", `/api/applications/${enc(a.name)}`); draft = null; selected = null; }, `${a.name} removed`);
+  };
+}
+
+// ------------------------------------------------------------------ page
+// ------------------------------------------------------------------ hotkeys
+let hk = null, hkApps = [], hkProfiles = [], capturing = null;   // capturing: the row index (-1: a new one)
+const CODE_NAMES = { Space: "Space", Enter: "Enter", Tab: "Tab", Escape: "Escape", Backspace: "Backspace", Insert: "Insert",
+  Delete: "Delete", Home: "Home", End: "End", PageUp: "PageUp", PageDown: "PageDown", ArrowLeft: "Left", ArrowRight: "Right",
+  ArrowUp: "Up", ArrowDown: "Down", PrintScreen: "Print", Pause: "Pause", ScrollLock: "ScrollLock",
+  AudioVolumeUp: "VolumeUp", AudioVolumeDown: "VolumeDown", AudioVolumeMute: "VolumeMute", MediaPlayPause: "MediaPlay",
+  MediaStop: "MediaStop", MediaTrackNext: "MediaNext", MediaTrackPrevious: "MediaPrevious",
+  NumpadAdd: "NumAdd", NumpadSubtract: "NumSubtract", NumpadMultiply: "NumMultiply", NumpadDivide: "NumDivide",
+  NumpadDecimal: "NumDecimal", NumpadEnter: "NumEnter", Minus: "Minus", Equal: "Equal", Comma: "Comma", Period: "Period",
+  Slash: "Slash", Semicolon: "Semicolon", Quote: "Quote", BracketLeft: "BracketLeft", BracketRight: "BracketRight",
+  Backslash: "Backslash", Backquote: "Backquote" };
+function keyName(code) {   // KeyboardEvent.code -> the core's key name
+  let m;
+  if ((m = code.match(/^Key([A-Z])$/))) return m[1];
+  if ((m = code.match(/^Digit(\d)$/))) return m[1];
+  if ((m = code.match(/^Numpad(\d)$/))) return "Num" + m[1];
+  if (/^F\d{1,2}$/.test(code)) return code;
+  return CODE_NAMES[code] || null;
+}
+const STATUS = { active: ["run", "active"], off: ["off", "off"], stopped: ["off", "not running"], taken: ["warn", "taken"],
+  no_action: ["warn", "not available yet"], bad_keys: ["err", "bad keys"], bad_args: ["err", "missing setting"] };
+
+async function loadHotkeys() {
+  const [h, l, st] = await Promise.all([api("GET", "/api/hotkeys"), api("GET", "/api/layout"), api("GET", "/api/state")]);
+  hk = h; hkApps = l.apps.map((a) => a.name); hkProfiles = st.profiles;
+}
+async function saveHotkeys(bindings, ok) {
+  busy = true;
+  try { hk = await api("PUT", "/api/hotkeys", { bindings: bindings.map(({ keys, action, args, enabled }) => ({ keys, action, args, enabled })) }); if (ok) toast(ok); }
+  catch (e) { toast(e.message, true); }
+  busy = false; renderHotkeys();
+}
+const editBinding = (i, changes, ok) => saveHotkeys(hk.bindings.map((b, j) => j === i ? { ...b, ...changes } : b), ok);
+
+function argInput(i, p, value) {
+  const v = value ?? "";
+  if (p.name === "app" || p.name === "profile") {
+    const opts = p.name === "app" ? hkApps : hkProfiles;
+    return `<select data-arg="${p.name}" data-i="${i}" title="${esc(p.description)}"><option value="">${p.name}…</option>${
+      opts.map((o) => `<option${o === v ? " selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
+  }
+  return `<input class="arg" data-arg="${p.name}" data-i="${i}" ${p.type === "integer" ? 'type="number" min="1"' : ""} placeholder="${p.name}" title="${esc(p.description)}" value="${esc(v)}">`;
+}
+
+function renderHotkeys() {
+  if (!hk) return;
+  const known = Object.fromEntries(hk.actions.map((a) => [a.name, a]));
+  $("#hk-hint").innerHTML = (hk.running ? ""
+      : !hk.available ? "<b>This platform has no global hotkeys.</b> "
+      : !hk.enabled ? `<b>The Hotkeys service is off in this profile.</b> <button id="hk-on">Turn it on</button> `
+      : `<b>Hotkeys are not running</b>${hk.error ? `: <span style="color:var(--err)">${esc(hk.error)}</span>` : " (CyanManager was started with --no-services)"}. `)
+    + (hk.last ? `Last pressed: <b>${esc(hk.last.keys)}</b> → ${esc(hk.last.action)}${hk.last.error ? ` <span style="color:var(--err)">${esc(hk.last.error)}</span>` : " ✓"}` : "");
+  $("#hk-on")?.addEventListener("click", () => act(() => api("POST", "/api/services/Hotkeys", { enabled: true }), "Hotkeys on"));
+  const list = $("#hk-list"); list.innerHTML = "";
+  const rows = hk.bindings.map((b, i) => ({ b, i }));
+  if (capturing === -1) rows.push({ b: { keys: "", action: "ORDER", args: {}, enabled: true, status: "", detail: "" }, i: -1 });
+  for (const { b, i } of rows) {
+    const a = known[b.action];
+    const [cls, txt] = STATUS[b.status] || ["off", b.status];
+    const row = document.createElement("div");
+    row.className = "row" + (b.enabled ? "" : " dim");
+    row.innerHTML = `
+      <kbd class="chord${capturing === i ? " cap" : ""}" data-cap="${i}" title="Click, then press the new chord">${capturing === i ? "press keys…" : esc(b.keys || "—")}</kbd>
+      <div class="act">
+        <select data-action="${i}">${a ? "" : `<option selected>${esc(b.action)}</option>`}${
+          hk.actions.map((x) => `<option${x.name === b.action ? " selected" : ""}>${x.name}</option>`).join("")}</select>
+        ${(a ? a.params : []).map((p) => argInput(i, p, b.args[p.name])).join("")}
+        ${b.status ? `<span class="tag ${cls}" title="${esc(b.detail)}">${txt}</span>` : ""}
+        ${b.detail && b.status !== "no_action" ? `<span class="meta">${esc(b.detail)}</span>` : ""}
+        <span class="desc">${esc(a ? a.description : "")}</span>
+      </div>
+      ${i >= 0 ? `<label class="chk"><input type="checkbox" data-en="${i}" ${b.enabled ? "checked" : ""}>On</label>
+      <button data-test="${i}" ${a ? "" : "disabled"} title="Run the action now">Test</button>
+      <button data-del="${i}" title="Remove this hotkey">✕</button>` : ""}`;
+    list.appendChild(row);
+  }
+  list.querySelectorAll("[data-cap]").forEach((k) => k.onclick = () => { capturing = Number(k.dataset.cap); renderHotkeys(); });
+  list.querySelectorAll("[data-action]").forEach((s) => s.onchange = () => {
+    const i = Number(s.dataset.action);
+    if (i >= 0) editBinding(i, { action: s.value, args: {} }, `→ ${s.value}`);
+  });
+  list.querySelectorAll("[data-arg]").forEach((el) => el.onchange = () => {
+    const i = Number(el.dataset.i); if (i < 0) return;
+    const args = { ...hk.bindings[i].args, [el.dataset.arg]: el.value };
+    if (el.value === "") delete args[el.dataset.arg];
+    editBinding(i, { args });
+  });
+  list.querySelectorAll("[data-en]").forEach((c) => c.onchange = () => editBinding(Number(c.dataset.en), { enabled: c.checked }));
+  list.querySelectorAll("[data-del]").forEach((x) => x.onclick = () => {
+    const i = Number(x.dataset.del);
+    saveHotkeys(hk.bindings.filter((_, j) => j !== i), `Removed ${hk.bindings[i].keys}`);
+  });
+  list.querySelectorAll("[data-test]").forEach((t) => t.onclick = () => {
+    const b = hk.bindings[Number(t.dataset.test)];
+    act(() => api("POST", "/api/hotkeys/run", { action: b.action, args: b.args }), `${b.action}: done`);
+  });
+}
+$("#hk-add").onclick = () => { capturing = -1; renderHotkeys(); };
+document.addEventListener("keydown", (e) => {
+  if (capturing === null) return;
+  e.preventDefault(); e.stopPropagation();
+  if (e.code === "Escape" && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) { capturing = null; return renderHotkeys(); }
+  const key = keyName(e.code);
+  if (!key) return;   // a modifier alone: wait for the key
+  const keys = [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", e.metaKey && "Meta", key].filter(Boolean).join("+");
+  const i = capturing; capturing = null;
+  if (i === -1) saveHotkeys([...hk.bindings, { keys, action: "ORDER", args: {}, enabled: true }], `${keys} added: pick its action`);
+  else editBinding(i, { keys }, `Now on ${keys}`);
+}, true);
+
+// ------------------------------------------------------------------ services
+let services = null;
+function renderServices() {
+  if (!services) return;
+  const list = $("#sv-list"); list.innerHTML = "";
+  for (const s of services) {
+    const [cls, txt] = !s.available ? ["off", "not on this OS"] : s.error ? ["err", "failed"] : s.running ? ["run", "running"] : ["off", "stopped"];
+    const row = document.createElement("div");
+    row.className = "row" + (s.enabled ? "" : " dim");
+    row.innerHTML = `
+      <div class="name"><div class="title"><span class="tag ${cls}">${txt}</span>${esc(s.name)}</div>
+        <div class="meta">${esc(s.error || s.why || s.description)}</div></div>
+      <label class="chk"><input type="checkbox" data-on ${s.enabled ? "checked" : ""} ${s.available ? "" : "disabled"}>On</label>
+      <button data-restart ${s.running || s.error ? "" : "disabled"}>Restart</button>`;
+    row.querySelector("[data-on]").onchange = (e) =>
+      act(() => api("POST", "/api/services/" + encodeURIComponent(s.name), { enabled: e.target.checked }), `${s.name} ${e.target.checked ? "on" : "off"}`);
+    row.querySelector("[data-restart]").onclick = () =>
+      act(() => api("POST", `/api/services/${encodeURIComponent(s.name)}/restart`), `${s.name} restarted`);
+    list.appendChild(row);
+  }
+}
+
+function render() {
+  document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("on", b.dataset.view === view));
+  $("#hkview").hidden = view !== "hotkeys"; $("#svview").hidden = view !== "services";
+  $("#winview").hidden = view === "hotkeys" || view === "services";
+  if (view === "hotkeys" || view === "services") syncOverlay(null);
+  if (view === "hotkeys") return renderHotkeys();
+  if (view === "services") return renderServices();
+  if (!scan) return;
+  const sub = subOf(view), isMap = sub === "map";
+  document.querySelectorAll("#subtabs button").forEach((b) => b.classList.toggle("on", b.dataset.sub === sub));
+  $("#screens").hidden = !isMap; $("#deskbar").hidden = !isMap;   // the List only shows: nothing to set there
+  if (isMap) renderDesktops();
+  if (isMap) renderMap(); else { syncOverlay(null); renderList(); }
+  $("#split").classList.toggle("solo", isMap);
+  renderDetail();
+}
+document.querySelectorAll("#subtabs button").forEach((b) => b.onclick = () => {
+  localStorage.setItem("cm.sub." + view, b.dataset.sub); render();
+});
+document.querySelectorAll("nav button").forEach((b) => b.onclick = () => {
+  view = b.dataset.view; localStorage.setItem("cm.view", view); selected = null; capturing = null; render(); refresh();
+});
+
+async function loadProfiles() {
+  const st = await api("GET", "/api/state"), sel = $("#profile");
+  osKey = st.os;
+  sel.innerHTML = st.profiles.map((p) => `<option${p === st.profile ? " selected" : ""}>${esc(p)}</option>`).join("");
+}
+$("#profile").onchange = (e) => { plannedDesks = 0; viewDesk = 1;
+  act(() => api("POST", "/api/profile/" + encodeURIComponent(e.target.value)), "Profile " + e.target.value); };
+
+let lastSeen = null;   // what the page last drew, as JSON: a look that finds the same draws nothing
+async function refresh(force = false) {
+  if (drag || pendingCommit || committing) return;
+  const gen = editGen;
+  if (view === "services") {
+    try { const sv = await api("GET", "/api/services"), seen = JSON.stringify(["services", sv]);
+          if (seen === lastSeen && !force) return;
+          services = sv; lastSeen = seen; renderServices();
+          $("#status").textContent = `${services.filter((x) => x.running).length}/${services.length} services running`; }
+    catch (e) { $("#status").textContent = "error: " + e.message; }
+    return;
+  }
+  if (view === "hotkeys") {   // not while a chord is being pressed or a field edited
+    if (capturing !== null || document.activeElement?.matches("#hk-list input, #hk-list select")) return;
+    try { await loadHotkeys(); const seen = JSON.stringify(["hotkeys", hk, hkApps, hkProfiles]);
+          if (seen === lastSeen && !force) return;
+          lastSeen = seen; renderHotkeys(); $("#status").textContent = `${hk.bindings.length} hotkeys`; }
+    catch (e) { $("#status").textContent = "error: " + e.message; }
+    return;
+  }
+  try {
+    const [s, l, defs] = await Promise.all([api("GET", "/api/scan"), api("GET", "/api/layout"), api("GET", "/api/applications")]);
+    if (drag || pendingCommit || committing || gen !== editGen) return;
+    // redrawn only when something changed since the last look
+    // (an application's process list is not shown, and its helpers come and go: left out)
+    const seen = JSON.stringify([{ ...s, apps: s.apps.map(({ pids, ...a }) => ({ ...a, pids: pids.length > 0 })) }, l, defs]);
+    if (seen === lastSeen && !force) return;
+    if (document.activeElement?.matches("#detail input:not([type=checkbox])")) return;   // not while a field is typed in
+    if (!getSelection().isCollapsed) return;   // nor while text is selected (to copy it)
+    scan = s; layout = l; appDefs = defs; lastSeen = seen;
+    const placed = layout.apps.filter((a) => a.placement).length;
+    $("#status").textContent = `${scan.desktops.length} desktops · ${scan.displays.length} screens · ${placed}/${layout.apps.length} apps in the layout`;
+    render();
+  } catch (e) { $("#status").textContent = "error: " + e.message; }
+}
+
+loadProfiles(); render(); refresh(); loadInstalled().then(render);
+setInterval(() => { if (!busy && !drag && !document.hidden) refresh(); }, 2000);
+let mapWidth = 0;   // re-drawn when the map's width changes (window resized, scrollbar appeared)
+new ResizeObserver(() => { const w = $("#map").clientWidth; if (w !== mapWidth) { mapWidth = w; if (scan && !drag && subOf(view) === "map" && ["layout", "live"].includes(view)) renderMap(); } }).observe($("#map"));
+</script>
+</body>
+</html>
