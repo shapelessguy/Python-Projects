@@ -17,6 +17,7 @@ from cyanmanager.services.volume import NAME as VOLUME
 from .hotkeys import KdeHotkeys
 from .icons import ThemeIcons
 from .launcher import DesktopLauncher
+from .autostart import XdgAutostart
 from ..common.admin import AdminHelper, AdminLauncher
 from . import admin
 from .volume import KdeVolume
@@ -52,6 +53,6 @@ def create() -> Platform:
     return Platform(key="linux", name="linux_kde", desktop=KdeDesktop(bridge), processes=PsutilProcesses(),
                     catalog=DesktopEntryCatalog(), config_dir=config_dir(),
                     rules=PosixRules(), upgrade_profile=upgrade_profile, backends=backends, icons=ThemeIcons(),
-                    launcher=AdminLauncher(DesktopLauncher(), helper), admin=helper, install_packages=install_packages, audio=volume,
+                    launcher=AdminLauncher(DesktopLauncher(), helper), admin=helper, autostart=XdgAutostart(), install_packages=install_packages, audio=volume,
                     install_script=scripts_in(Path(__file__).parent / "install", ".sh"),
                     run_script=run_script)

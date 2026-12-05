@@ -13,6 +13,7 @@ def create() -> Platform:
     from ..common.rules import WindowsRules
     from ..common.admin import AdminHelper, AdminLauncher, Forwarded
     from . import admin
+    from .autostart import RunKeyAutostart
     from .catalog import StartMenuCatalog
     from .desktop import WinDesktop
     from cyanmanager.services.hotkeys import NAME as HOTKEYS
@@ -66,6 +67,6 @@ def create() -> Platform:
     return Platform(key="windows", name="windows", desktop=Forwarded(WinDesktop(), helper, admin.DESKTOP), processes=PsutilProcesses(),
                     catalog=catalog, config_dir=cfg, rules=WindowsRules(),
                     upgrade_profile=upgrade_profile, backends=backends, icons=WindowsIcons(),
-                    launcher=AdminLauncher(WindowsLauncher(catalog), helper), admin=helper, install_packages=install_packages, audio=volume,
+                    launcher=AdminLauncher(WindowsLauncher(catalog), helper), admin=helper, autostart=RunKeyAutostart(), install_packages=install_packages, audio=volume,
                     install_script=scripts_in(Path(__file__).parent / "install", ".ps1"),
                     run_script=run_script)

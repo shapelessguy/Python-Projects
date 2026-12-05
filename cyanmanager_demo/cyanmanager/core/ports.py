@@ -110,6 +110,14 @@ class AdminHelper(Protocol):
         ...
 
 
+class Autostart(Protocol):
+    """Whether CyanManager starts (in the tray) when the user logs in, as this OS does it."""
+
+    def enabled(self) -> bool: ...
+
+    def set(self, on: bool) -> None: ...
+
+
 class AppCatalog(Protocol):
     """The applications installed on this machine, that can be started by entry."""
 
@@ -153,6 +161,7 @@ class Platform:
     audio: AudioOutputs | None = None       # the audio outputs, for core/devices.py
     launcher: Launcher | None = None
     admin: AdminHelper | None = None        # started with the services, stopped with them
+    autostart: Autostart | None = None
     # pip-installs a requirements.txt: (did it go well, its output) (core/deps.py)
     install_packages: Callable[[Path], tuple[bool, str]] | None = None
     # a service's own setup for what pip cannot bring (programs, drivers): the platform's script

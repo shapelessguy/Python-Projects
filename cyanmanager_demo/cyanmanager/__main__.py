@@ -16,6 +16,8 @@
   service NAME on|off   turn one on or off in the profile
   admin-prompt on|off   whether the admin helper's start asks for the password (off: never;
                         anything running as you then gets admin rights without one)
+  autostart on|off      whether CyanManager starts (in the tray) when you log in
+  tray [--port N]       as serve, with an icon in the system tray (what starts at login)
   serve [--port N]      the web API (127.0.0.1) and the profile's services (--no-services: not them)
 """
 from __future__ import annotations
@@ -46,6 +48,8 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("import"); p.add_argument("folder"); p.add_argument("--overwrite", action="store_true")
     sub.add_parser("link")
     p = sub.add_parser("service"); p.add_argument("name"); p.add_argument("state", choices=("on", "off"))
+    p = sub.add_parser("autostart"); p.add_argument("state", choices=("on", "off"))
+    p = sub.add_parser("tray"); p.add_argument("--port", type=int, default=8765); p.add_argument("--host", default="127.0.0.1")
     p = sub.add_parser("admin-prompt"); p.add_argument("state", choices=("on", "off"))
     p = sub.add_parser("serve"); p.add_argument("--port", type=int, default=8765); p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--no-services", action="store_true")
@@ -61,6 +65,16 @@ def main(argv: list[str] | None = None) -> int:
         uvicorn.run(create_app(cm, run_services=not a.no_services), host=a.host, port=a.port)
         return 0
 
+    if a.cmd == "tray":
+        from cyanmanager.tray import run
+        return run(cm, a.host, a.port)
+    if a.cmd == "autostart":
+        if cm.platform.autostart is None:
+            print("this platform cannot start CyanManager at login", file=sys.stderr)
+            return 1
+        cm.platform.autostart.set(a.state == "on")
+        print(f"start at login: {a.state}")
+        return 0
     if a.cmd == "admin-prompt":
         if cm.platform.admin is None:
             print("this platform has no admin helper", file=sys.stderr)

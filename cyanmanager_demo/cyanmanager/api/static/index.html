@@ -1439,10 +1439,19 @@ document.querySelectorAll("nav button").forEach((b) => b.onclick = () => {
   view = b.dataset.view; localStorage.setItem("cm.view", view); selected = null; capturing = null; render(); refresh();
 });
 
+// the profile in use, as the page last showed it: switched elsewhere (the tray, another page),
+// the page follows, as when it is switched here
+let shownProfile = null, shownProfiles = null;
 async function loadProfiles() {
-  const st = await api("GET", "/api/state"), sel = $("#profile");
+  const st = await api("GET", "/api/state"), sel = $("#profile"), list = JSON.stringify(st.profiles);
   osKey = st.os;
+  const switched = shownProfile !== null && st.profile !== shownProfile;
+  if (st.profile === shownProfile && list === shownProfiles) return false;
+  if (document.activeElement === sel) return false;     // not while its list is open
+  shownProfile = st.profile; shownProfiles = list;
   sel.innerHTML = st.profiles.map((p) => `<option${p === st.profile ? " selected" : ""}>${esc(p)}</option>`).join("");
+  if (switched) { plannedDesks = 0; viewDesk = 1; selected = null; capturing = null; }
+  return switched;
 }
 $("#profile").onchange = (e) => { plannedDesks = 0; viewDesk = 1;
   act(() => api("POST", "/api/profile/" + encodeURIComponent(e.target.value)), "Profile " + e.target.value); };
@@ -1493,7 +1502,12 @@ async function refresh(force = false) {
 }
 
 loadProfiles(); render(); refresh(); loadInstalled().then(render);
-setInterval(() => { if (!busy && !drag && !document.hidden) refresh(); }, 2000);
+setInterval(async () => {
+  if (busy || drag || document.hidden) return;
+  let switched = false;
+  try { switched = await loadProfiles(); } catch (e) { /* the refresh says what is wrong */ }
+  refresh(switched);
+}, 2000);
 let mapWidth = 0;   // re-drawn when the map's width changes (window resized, scrollbar appeared)
 new ResizeObserver(() => { const w = $("#map").clientWidth; if (w !== mapWidth) { mapWidth = w; if (scan && !drag && subOf(view) === "map" && ["layout", "live"].includes(view)) renderMap(); } }).observe($("#map"));
 </script>
