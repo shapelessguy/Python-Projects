@@ -1,14 +1,21 @@
-"""Starting at login (the KDE backend's desktop entry) and the tray's server thread."""
+"""Starting at login (the KDE backend's desktop entry, Windows' Run key) and the tray's server thread."""
 import socket
+import sys
 import urllib.request
 
 import pytest
 
-from cyanmanager.platform.linux_kde.autostart import XdgAutostart, _quoted
 from cyanmanager.tray import ServerThread
 
 
+def _kde():
+    pytest.importorskip("dbus_next")         # the KDE backend loads only on Linux
+    from cyanmanager.platform.linux_kde import autostart
+    return autostart
+
+
 def test_autostart_entry_written_and_removed(tmp_path):
+    XdgAutostart = _kde().XdgAutostart
     a = XdgAutostart(tmp_path / "autostart" / "cyanmanager.desktop")
     assert not a.enabled()
     a.set(True)
@@ -21,9 +28,17 @@ def test_autostart_entry_written_and_removed(tmp_path):
 
 
 def test_exec_arguments_quoted():
+    _quoted = _kde()._quoted
     assert _quoted("/usr/bin/python") == "/usr/bin/python"
     assert _quoted("/home/me/my apps/python") == '"/home/me/my apps/python"'
     assert _quoted('a"b$c') == '"a\\"b\\$c"'
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows' Run key")
+def test_run_key_command_starts_the_tray_without_a_console():
+    from cyanmanager.platform.windows.autostart import RunKeyAutostart
+    cmd = RunKeyAutostart().command()        # what set(True) would write; the registry is not touched
+    assert cmd.endswith("-m cyanmanager tray") and "pythonw.exe" in cmd.lower()
 
 
 def _free_port() -> int:

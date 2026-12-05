@@ -106,7 +106,11 @@ class PowerService(BaseService):
         if not self._started:
             self._started = True
             with self._turning:
-                self._lights_on(screens=True, top_toggle=False)
+                try:
+                    self._lights_on(screens=True, top_toggle=False)
+                except ValueError as e:        # Screens off names no screen here: the lights still
+                    log.warning("Start&Shutdown: %s", e)
+                    self._lights_on(screens=False, top_toggle=False)
         if self.setting("Startup apps") and not self._started_apps:
             self._started_apps = True
             self.startup()
@@ -129,8 +133,15 @@ class PowerService(BaseService):
         want = {int(n) for n in str(self.setting("Screens off") or "").replace(",", " ").split() if n.isdigit()}
         if not want:
             return None
-        return [{"connector": s["connector"], "name": s["name"]} for s in self.cm.devices.screens()
-                if s["connected"] and s["number"] in want and s["connector"]]
+        hit = [{"connector": s["connector"], "name": s["name"]} for s in self.cm.devices.screens()
+               if s["connected"] and s["number"] in want and s["connector"]]
+        if not hit:
+            # said, not done silently: the numbers are a PC's own (its screens' ids), a profile
+            # brought from another PC has none for these screens
+            names = ", ".join(f"Screen {n}" for n in sorted(want))
+            raise ValueError(f"Screens off names {names}, but no screen here has that number: "
+                             "number the screens in Devices (or leave Screens off empty: every screen)")
+        return hit
 
     def monitors_on(self) -> None:
         with self._turning:
@@ -143,6 +154,7 @@ class PowerService(BaseService):
     def _lights_on(self, screens: bool, top_toggle: bool = True) -> None:
         # The ceiling light is switched off by "rgb" (a toggle, after "heart" in monitors_off):
         # "heart" alone does not bring it back, "rgb" does; "heart" a second after, as there.
+        targets = self._screens() if screens else None    # first: when it fails, nothing changes
         self._dark, self._lit = False, True
         act = self.cm.services.try_action
         if top_toggle:
@@ -153,7 +165,7 @@ class PowerService(BaseService):
         time.sleep(0.1)
         act("TURN_ON_MOUSEPAD")
         if screens:
-            self.backend.monitors(True, self._screens())
+            self.backend.monitors(True, targets)
         if top_toggle:
             time.sleep(max(0.0, lit + 1 - time.monotonic()))
         self._room("top", "heart")
@@ -180,22 +192,23 @@ class PowerService(BaseService):
             self._monitors_off()
 
     def _monitors_off(self) -> None:
+        targets = self._screens()  # first: when it fails, the lights stay as they are
         if self._lit is False:     # the lights are off already: "rgb" again would turn the top on
-            self.backend.monitors(False, self._screens())
+            self.backend.monitors(False, targets)
             return
         self._lit = False
         act = self.cm.services.try_action
         act("TURN_OFF_MOUSEPAD")
         act("TURN_OFF_MOTHERBOARD")
         self._room("strips", "off")
-        self.backend.monitors(False, self._screens())
+        self.backend.monitors(False, targets)
         self._room("top", "heart")
         time.sleep(1)
         self._room("top", "rgb")
         act("TURN_OFF_MOUSEPAD")
         # every screen in standby: the key that wakes them never reaches the hotkeys (KDE keeps
         # it), so the lights follow the screens. Some screens: off by themselves, the key goes through.
-        if self._screens() is None and self.backend.monitors_on() is not None:
+        if targets is None and self.backend.monitors_on() is not None:
             self._dark = True
             threading.Thread(target=self._watch_wake, name="screens wake", daemon=True).start()
 

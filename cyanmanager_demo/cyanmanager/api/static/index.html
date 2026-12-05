@@ -154,6 +154,13 @@
   @keyframes blink { 50% { opacity: .55; } }
   .row .act { flex: 1 1 320px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
   .row .act .desc { color: var(--muted); font-size: 12px; flex-basis: 100%; }
+  /* a hotkey: its chord, its action, then On / Test / Remove side by side on the right */
+  #hk-list .row { flex-wrap: nowrap; }
+  /* one line each, the cards the same height: the rest on hover */
+  #hk-list .row .act .desc { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .hkbtns { display: flex; gap: 6px; flex: none; margin-left: auto; align-self: flex-start; }
+  .hkbtns button.pw { margin-left: 0; width: 30px; }
+  button.ico.del:hover:not(:disabled) { border-color: var(--err); color: #fff; background: #4a1f22; }
   input.arg { font: inherit; font-size: 12px; background: #1d2530; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; width: 70px; }
   .tag.err { background: #4a1f22; color: var(--err); }
   .tag.off { background: #2a2f38; }
@@ -895,6 +902,7 @@ const ICON_STATE = {
 };
 const STATE_NAME = { normal: "Restore", maximized: "Maximize", minimized: "Minimize" };
 const ICON_FOLLOW = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M6.5 9.5l3-3M7 4.5l1.2-1.2a2.5 2.5 0 0 1 3.5 3.5L10.5 8M9 11.5l-1.2 1.2a2.5 2.5 0 0 1-3.5-3.5L5.5 8"/></svg>`;
+const ICON_PLAY = `<svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor"><path d="M5 3.2v9.6L12.6 8z"/></svg>`;
 const ICON_CLOSE = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>`;
 const ICON_TOP = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M6 2.5h4M7 2.5v4L4.5 9.5h7L9 6.5v-4M8 9.5v4.5"/></svg>`;
 
@@ -1220,11 +1228,12 @@ function renderHotkeys() {
         ${(a ? a.params : []).map((p) => argInput(i, p, b.args[p.name])).join("")}
         ${b.status ? `<span class="tag ${cls}" title="${esc(b.detail)}">${txt}</span>` : ""}
         ${b.detail && b.status !== "no_action" ? `<span class="meta">${esc(b.detail)}</span>` : ""}
-        <span class="desc">${esc(a ? a.description : "")}</span>
+        <span class="desc" title="${esc(a ? a.description : "")}">${esc(a ? a.description : "")}</span>
       </div>
-      ${i >= 0 ? `<label class="chk"><input type="checkbox" data-en="${i}" ${b.enabled ? "checked" : ""}>On</label>
-      <button data-test="${i}" ${a ? "" : "disabled"} title="Run the action now">Test</button>
-      <button data-del="${i}" title="Remove this hotkey">✕</button>` : ""}`;
+      ${i >= 0 ? `<div class="hkbtns">
+        <button class="pw${b.enabled ? " on" : ""}" data-en="${i}" title="${b.enabled ? "On: click to turn it off" : "Off: click to turn it on"}">${POWER_ICON}</button>
+        <button class="ico" data-test="${i}" ${a ? "" : "disabled"} title="Test: run the action now">${ICON_PLAY}</button>
+        <button class="ico del" data-del="${i}" title="Remove this hotkey">${ICON_CLOSE}</button></div>` : ""}`;
     list.appendChild(row);
   }
   list.querySelectorAll("[data-cap]").forEach((k) => k.onclick = () => { capturing = Number(k.dataset.cap); renderHotkeys(); });
@@ -1238,7 +1247,10 @@ function renderHotkeys() {
     if (el.value === "") delete args[el.dataset.arg];
     editBinding(i, { args });
   });
-  list.querySelectorAll("[data-en]").forEach((c) => c.onchange = () => editBinding(Number(c.dataset.en), { enabled: c.checked }));
+  list.querySelectorAll("[data-en]").forEach((c) => c.onclick = () => {
+    const i = Number(c.dataset.en);
+    editBinding(i, { enabled: !hk.bindings[i].enabled });
+  });
   list.querySelectorAll("[data-del]").forEach((x) => x.onclick = () => {
     const i = Number(x.dataset.del);
     saveHotkeys(hk.bindings.filter((_, j) => j !== i), `Removed ${hk.bindings[i].keys}`);
@@ -1401,7 +1413,7 @@ function renderServices() {
     const rs = row.querySelector("[data-restart]"), ins = row.querySelector("[data-install]");
     if (rs) rs.onclick = () =>
       act(() => api("POST", `/api/services/${encodeURIComponent(s.name)}/restart`), `${s.name} restarted`);
-    if (ins) ins.onclick = () => { delete logText[s.name];
+    if (ins) ins.onclick = () => { delete logText[s.name]; openLogs.add(s.name);   // its log open: it fills as it runs
       act(() => api("POST", `/api/services/${encodeURIComponent(s.name)}/install`), `${s.name}: installing (this can take minutes)`); };
     const lg = row.querySelector("[data-log]");
     if (lg) lg.onclick = () => {
@@ -1413,6 +1425,7 @@ function renderServices() {
       const pre = document.createElement("pre"); pre.className = "svlog";
       pre.textContent = logText[s.name] ?? "…";
       card.appendChild(pre);
+      if (s.installing) requestAnimationFrame(() => { pre.scrollTop = pre.scrollHeight; });   // follows what it says
       if (!(s.name in logText)) loadLog(s.name);
     }
     if (s.settings && s.settings.length) card.appendChild(settingsRow(s));
@@ -1479,7 +1492,14 @@ async function refresh(force = false) {
   if (view === "services") {   // not while a setting is being typed: it would lose the focus
     if (!force && document.activeElement?.matches("#sv-list input, #sv-list select")) return;
     try { const sv = await api("GET", "/api/services"), seen = JSON.stringify(["services", sv]);
-          if (seen === lastSeen && !force) return;
+          // an open log of an install still running: read again, it grows as the install goes
+          let grew = false;
+          for (const x of sv.filter((x) => x.installing && openLogs.has(x.name))) {
+            const r = await fetch(`/api/services/${encodeURIComponent(x.name)}/log`);
+            const t = r.ok ? await r.text() : logText[x.name];
+            if (t !== logText[x.name]) { logText[x.name] = t; grew = true; }
+          }
+          if (seen === lastSeen && !force && !grew) return;
           services = sv; lastSeen = seen; renderServices();
           $("#status").textContent = `${services.filter((x) => x.status === "running").length}/${services.length} services running`; }
     catch (e) { $("#status").textContent = "error: " + e.message; }

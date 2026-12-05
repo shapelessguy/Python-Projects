@@ -1,6 +1,7 @@
 # llama-server with CUDA, from llama.cpp's own releases: the newest Windows build for the highest
 # CUDA the NVIDIA driver supports, with its CUDA runtime, unpacked into $env:CYANMANAGER_TOOLS\llama.
 $ErrorActionPreference = "Stop"
+$ProgressPreference = "SilentlyContinue"   # Windows PowerShell 5.1 downloads many times slower while it draws one
 $dest = Join-Path $env:CYANMANAGER_TOOLS "llama"
 
 $line = (& nvidia-smi -q) | Select-String -Pattern '^\s*CUDA (UMD )?Version\s*:\s*([\d.]+)' | Select-Object -First 1
@@ -9,7 +10,10 @@ $driver = [version]$line.Matches[0].Groups[2].Value
 Write-Output "the driver supports CUDA $driver"
 
 $pick = $null
-foreach ($rel in Invoke-RestMethod "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=10") {
+# into a variable first: Windows PowerShell 5.1 hands a JSON array to foreach as one object
+# (one pass, every release's tag joined into $tag: a download URL that is not found)
+$releases = Invoke-RestMethod "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=10"
+foreach ($rel in $releases) {
     $names = $rel.assets.name
     $builds = foreach ($n in $names) {
         if ($n -match '^llama-.*-bin-win-cuda-([\d.]+)-x64\.zip$' -and [version]$Matches[1] -le $driver) {

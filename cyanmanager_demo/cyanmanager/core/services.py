@@ -100,6 +100,8 @@ class ServiceManager:
 
     def why_not(self, s: Service) -> str | None:
         """None if it can run here, else why not: its packages first (available may import them)."""
+        if s.name in self._installing:     # pip says a package is there before what it needs is
+            return "installing"
         absent = deps.missing(getattr(s, "requirements", None))
         if absent:
             return "not installed: " + ", ".join(absent)
@@ -126,20 +128,29 @@ class ServiceManager:
             return
         self._installing.add(name)
         self._errors.pop(name, None)
+        self.reconcile()                   # stopped while pip replaces what it has loaded
+
+        # what it says is in its log as it is said: the page shows it while it runs
+        self._logs[name] = ""
+
+        def said_now(line: str) -> None:
+            self._logs[name] += line
 
         def run():
             ok, out = True, []
             try:
                 req = getattr(s, "requirements", None)
                 if deps.missing(req):
-                    ok, said = self.cm.platform.install_packages(req)
+                    said_now(f"$ pip install -r {req.name}\n")
+                    ok, said = self.cm.platform.install_packages(req, said_now)
                     out.append(f"$ pip install -r {req.name}\n{said}")
                 script = self._script(s)
                 if ok and script is not None and s.available is not None:
                     # where a program it brings goes: <config dir>/tools/, where Programs looks
                     env = {"CYANMANAGER_CONFIG": str(self.cm.platform.config_dir),
                            "CYANMANAGER_TOOLS": str(self.cm.platform.config_dir / "tools")}
-                    ok, said = self.cm.platform.run_script(script, env)
+                    said_now(f"\n$ {script.name}\n")
+                    ok, said = self.cm.platform.run_script(script, env, said_now)
                     out.append(f"$ {script.name}\n{said}")
                 if not ok:
                     self._errors[name] = "install failed: " + deps.summary(out[-1])

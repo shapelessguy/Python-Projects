@@ -8,6 +8,7 @@ import shutil
 import re
 import os
 import math
+import sys
 
 import pytest
 from fastapi.testclient import TestClient
@@ -194,8 +195,11 @@ def test_screens_off_only_those_numbered(cm):
     power._dark = False
     assert power.backend.screens_switched == [b.connector]
     cm.services.set_settings("Start&Shutdown", {"Screens off": "7"})
-    power.monitors_off()
-    assert power.backend.screens_switched == []         # no screen 7: none, never every screen
+    power.backend.screens_switched = "untouched"
+    with pytest.raises(ValueError, match="Screen 7"):   # no screen 7: said, never every screen
+        power.monitors_off()
+    assert power.backend.screens_switched == "untouched"
+    assert power._lit is False and power._dark is False  # the lights as they were
     cm.services.set_settings("Start&Shutdown", {"Screens off": ""})
     power.monitors_off()
     power._dark = False
@@ -251,6 +255,7 @@ def test_shutdown_window_and_nobody_there(cm):
 
 
 def test_monitors_with_the_lights(cm):
+    cm.services.set_settings("Start&Shutdown", {"Screens off": ""})   # every screen
     cm.services.run_action("SHUTDOWN_MONITORS")
     assert cm.platform.backends["Start&Shutdown"].screens_on is False
     cm.services.run_action("TURN_ON_MONITORS")
@@ -325,7 +330,7 @@ def test_a_service_lists_and_installs_its_missing_packages(cm, tmp_path, monkeyp
     assert row["missing"] == ["no-such-package-xyz"] and not row["available"]
     assert row["why"] == "not installed: no-such-package-xyz"
     done = []
-    object.__setattr__(cm.platform, "install_packages", lambda path: done.append(path) or (True, ""))
+    object.__setattr__(cm.platform, "install_packages", lambda path, on_output=None: done.append(path) or (True, ""))
     c = TestClient(create_app(cm))
     assert c.post("/api/services/Docling/install").status_code == 200
     assert wait_for(lambda: done == [req] and not cm.services._installing)
@@ -337,7 +342,7 @@ def test_a_service_runs_its_own_install_script(cm, tmp_path):
     (tmp_path / "rgb.sh").write_text("echo hi\n")
     ran = []
     object.__setattr__(cm.platform, "install_script", lambda name: tmp_path / f"{name}.sh")
-    object.__setattr__(cm.platform, "run_script", lambda path, env=None: ran.append(path) or (True, ""))
+    object.__setattr__(cm.platform, "run_script", lambda path, env=None, on_output=None: ran.append(path) or (True, ""))
     import unittest.mock as m
     with m.patch.object(type(rgb), "available", property(lambda self: "OpenRGB is not installed")):
         row = next(r for r in cm.services.describe() if r["name"] == "PC devices")
@@ -355,7 +360,7 @@ def test_a_failed_install_keeps_its_log(cm, tmp_path):
     rgb = cm.services.get("PC devices")
     (tmp_path / "rgb.sh").write_text("")
     object.__setattr__(cm.platform, "install_script", lambda name: tmp_path / f"{name}.sh")
-    object.__setattr__(cm.platform, "run_script", lambda path, env=None: (False, said))
+    object.__setattr__(cm.platform, "run_script", lambda path, env=None, on_output=None: (False, said))
     import unittest.mock as m
     with m.patch.object(type(rgb), "available", property(lambda self: "no OpenRGB")):
         cm.services.install("PC devices")
@@ -431,9 +436,10 @@ def test_turning_point_by_default_as_loud_as_the_old_one():
     """By default each OS turns where the same loudness is: the old table's point on Windows,
     PipeWire's equivalent on Linux."""
     from cyanmanager.platform.windows import curve
-    from cyanmanager.platform.linux_kde.volume import KdeVolume
     from cyanmanager.services.desk.service import default_full_at
     assert default_full_at(curve.decibels_at) == 17          # the old one: full from 16.1% down
+    pytest.importorskip("dbus_next")                         # the KDE backend loads only on Linux
+    from cyanmanager.platform.linux_kde.volume import KdeVolume
     assert default_full_at(KdeVolume.decibels_at.__get__(object())) == 36
 
 
@@ -505,6 +511,7 @@ def test_screens_off_twice_leaves_the_ceiling_light_off(cm, monkeypatch):
     """The ceiling light's "rgb" is a toggle: a second "off" switches only the screens."""
     sent = _room_log(cm, monkeypatch)
     power = cm.services.get("Start&Shutdown")
+    cm.services.set_settings("Start&Shutdown", {"Screens off": ""})   # every screen
     power.monitors_off()
     assert sent.count("top rgb") == 1
     power.monitors_off()
@@ -544,3 +551,131 @@ def test_no_jiggle_at_the_lock_screen(cm):
     backend.locked = False
     power.tick()
     assert moved() == 2
+
+
+def test_an_install_log_fills_while_it_runs(cm, tmp_path):
+    """What the script says is in the log as it says it, not only once it has ended."""
+    import threading
+    import unittest.mock as m
+    rgb = cm.services.get("PC devices")
+    (tmp_path / "rgb.sh").write_text("")
+    go_on = threading.Event()
+
+    def script(path, env=None, on_output=None):
+        on_output("downloading\n")
+        go_on.wait(10)
+        on_output("done\n")
+        return True, "downloading\ndone"
+    object.__setattr__(cm.platform, "install_script", lambda name: tmp_path / f"{name}.sh")
+    object.__setattr__(cm.platform, "run_script", script)
+    with m.patch.object(type(rgb), "available", property(lambda self: "no OpenRGB")):
+        cm.services.install("PC devices")
+        assert wait_for(lambda: "downloading" in cm.services.install_log("PC devices"))
+        assert "PC devices" in cm.services._installing and "done" not in cm.services.install_log("PC devices")
+        assert next(r for r in cm.services.describe() if r["name"] == "PC devices")["log"]
+        go_on.set()
+        assert wait_for(lambda: not cm.services._installing)
+
+
+def test_run_gives_each_line_as_it_comes():
+    import sys
+    from cyanmanager.platform.common.packages import _run
+    got = []
+    ok, out = _run([sys.executable, "-c", "print('one'); print('two'); raise SystemExit(3)"], got.append)
+    assert not ok and got[:2] == ["one\n", "two\n"] and "exited with 3" in got[-1] and out.startswith("one\ntwo")
+
+
+def test_a_cpu_torch_is_missing_where_cuda_is_asked(tmp_path, monkeypatch):
+    """PyPI's torch for Windows is CPU only and may be newer than the CUDA index's: pip takes it.
+    Where the file names PyTorch's CUDA index, a +cpu build counts as missing; elsewhere it is fine."""
+    import importlib.metadata as md
+    from cyanmanager.core import deps
+    cuda = tmp_path / "cuda.txt"
+    cuda.write_text("numpy\n--extra-index-url https://download.pytorch.org/whl/cu130\ntorch\ntorchvision\n")
+    plain = tmp_path / "plain.txt"
+    plain.write_text("torch\n")
+    versions = {"numpy": "2.0", "torch": "2.15.0+cpu", "torchvision": "0.30.0+cu130"}
+    def version(name):
+        if name not in versions:
+            raise md.PackageNotFoundError(name)
+        return versions[name]
+    monkeypatch.setattr(md, "distribution", lambda name: version(name))
+    monkeypatch.setattr(deps, "build_version", lambda name: versions.get(name))
+    assert deps.cuda_index(cuda) == "https://download.pytorch.org/whl/cu130" and deps.cuda_index(plain) is None
+    assert deps.torch_packages(cuda) == ["torch", "torchvision"] and deps.torch_packages(plain) == []
+    assert deps.missing(cuda) == ["torch (CPU build)"]
+    assert deps.missing(plain) == []                     # no CUDA asked for: a CPU torch will do
+    versions["torch"] = "2.14.1+cu130"
+    assert deps.missing(cuda) == []
+
+
+def test_torch_installed_from_the_cuda_index_first(tmp_path, monkeypatch):
+    """The CPU build goes, then torch comes from the CUDA index alone, then the rest of the file."""
+    from cyanmanager.platform.common import packages
+    req = tmp_path / "requirements.txt"
+    req.write_text("numpy\n--extra-index-url https://download.pytorch.org/whl/cu130\ntorch\n")
+    ran = []
+    monkeypatch.setattr(packages, "_run", lambda cmd, on_output=None, **kw: ran.append(cmd[3:]) or (True, ""))
+    monkeypatch.setattr(packages, "cpu_builds", lambda path: ["torch"])
+    monkeypatch.setattr(packages, "missing", lambda path: [])
+    ok, _ = packages.install(req)
+    assert ok and ran[0][:3] == ["uninstall", "-y", "torch"]
+    assert ran[1][0] == "install" and ran[1][-3:] == ["--index-url", "https://download.pytorch.org/whl/cu130", "torch"]
+    assert ran[2][0] == "install" and ran[2][-2:] == ["-r", str(req)]
+
+
+def test_a_service_does_not_start_while_it_installs(cm, tmp_path):
+    import threading
+    import unittest.mock as m
+    rgb = cm.services.get("PC devices")
+    (tmp_path / "rgb.sh").write_text("")
+    go_on = threading.Event()
+    object.__setattr__(cm.platform, "install_script", lambda name: tmp_path / f"{name}.sh")
+    object.__setattr__(cm.platform, "run_script", lambda path, env=None, on_output=None: go_on.wait(10) or (True, ""))
+    with m.patch.object(type(rgb), "available", property(lambda self: "no OpenRGB")):
+        cm.services.install("PC devices")
+    assert cm.services.why_not(rgb) == "installing"      # its packages may look there before they are
+    go_on.set()
+    assert wait_for(lambda: not cm.services._installing)
+
+
+def test_install_output_never_breaks_on_its_bytes():
+    """A byte the encoding lacks (0x81: ü in a German console's cp850, nothing in cp1252) is shown
+    as a replacement character, never the install's failure."""
+    import sys
+    from cyanmanager.platform.common.packages import _run
+    ok, out = _run([sys.executable, "-c", r"import sys; sys.stdout.buffer.write(b'Zeichen \x81\n')"])
+    assert ok and out.startswith("Zeichen ")
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows PowerShell")
+def test_a_powershell_script_is_read_in_its_code_page(tmp_path):
+    from cyanmanager.platform.common.packages import run_script
+    script = tmp_path / "t.ps1"
+    script.write_text("Write-Output ('Gr' + [char]0xFC + [char]0xDF + 'e')\nexit 2\n", encoding="ascii")
+    ok, out = run_script(script)
+    assert not ok and out.splitlines()[0] == "Grüße" and "exited with 2" in out
+
+
+def test_build_version_read_from_the_package_itself(tmp_path, monkeypatch):
+    """PyPI's metadata says 2.15.0; the package's version.py says 2.15.0+cpu."""
+    import importlib.metadata as md
+    from cyanmanager.core import deps
+    (tmp_path / "torch").mkdir()
+    (tmp_path / "torch" / "version.py").write_text("from typing import Optional\n__version__ = '2.15.0+cpu'\ncuda: Optional[str] = None\n")
+    class Dist:
+        version = "2.15.0"
+        def locate_file(self, p): return tmp_path / p
+    monkeypatch.setattr(md, "distribution", lambda name: Dist())
+    assert deps.build_version("torch") == "2.15.0+cpu"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows PowerShell")
+def test_a_powershell_script_gets_its_own_modules(tmp_path, monkeypatch):
+    """PowerShell 7's module folders in the environment would give Windows PowerShell 7's Archive module."""
+    from cyanmanager.platform.common.packages import run_script
+    monkeypatch.setenv("PSModulePath", r"C:\Program Files\PowerShell\7\Modules")
+    script = tmp_path / "m.ps1"
+    script.write_text("(Get-Module -ListAvailable Microsoft.PowerShell.Archive | Select-Object -First 1).Path\n", encoding="ascii")
+    ok, out = run_script(script)
+    assert ok and "WindowsPowerShell" in out and "PowerShell\7" not in out

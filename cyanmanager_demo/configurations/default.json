@@ -92,11 +92,7 @@
       },
       "startup": false,
       "placement": {
-        "desktops": [
-          1,
-          2,
-          3
-        ],
+        "desktops": [],
         "display_id": "hkc-overseas-limited-24n1a-0000000000001-1",
         "rect": {
           "x": 147,
@@ -271,7 +267,6 @@
       }
     }
   },
-  "threads": {},
   "hotkeys": [
     {
       "keys": "VolumeUp",
@@ -421,6 +416,45 @@
   "services": {
     "Hotkeys": {
       "enabled": true
+    },
+    "Docling": {
+      "enabled": false
+    },
+    "STT": {
+      "settings": {
+        "Whisper Model": "small",
+        "Model": ""
+      },
+      "enabled": false
+    },
+    "Clef-flash": {
+      "enabled": false
+    }
+  },
+  "devices": {
+    "screens": {
+      "hkc-overseas-limited-24n1a-0000000000001-1": {
+        "name": "HKC OVERSEAS LIMITED 24N1A",
+        "number": 1
+      },
+      "hkc-overseas-limited-24n1a-0000000000001-2": {
+        "name": "HKC OVERSEAS LIMITED 24N1A",
+        "number": 2
+      },
+      "hisense-electric-co-ltd-hisense-1735156332": {
+        "name": "Hisense Electric Co., Ltd. HISENSE",
+        "number": 3
+      }
+    },
+    "audio": {
+      "{0.0.0.00000000}.{5363e180-dec0-4cc4-bb76-2520db7214eb}": {
+        "name": "Headphones (Soundcore Life Q30)",
+        "role": "headphones"
+      },
+      "{0.0.0.00000000}.{0fdb8c4d-19c7-4dfa-8a22-323199a4e4e7}": {
+        "name": "SPDIF-Out (Sound Blaster Z SE)",
+        "role": "speakers"
+      }
     }
   }
 }
