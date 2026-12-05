@@ -214,11 +214,18 @@
   .svcard { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
   .svcard.dim { opacity: .55; }
   .svcard > .row { background: none; border: none; border-radius: 0; }
-  .svset { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 12px; padding: 9px 0 10px; border-top: 1px solid var(--line);
-    font-size: 12px; color: var(--muted, #888); }
-  .svset label { display: inline-flex; align-items: center; gap: 6px; }
-  .svset input[type=text] { width: 14em; } .svset input[type=number] { width: 6em; }
-  .svset input:not([type=checkbox]), .svset select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 2px 6px; color-scheme: dark; }
+  .svcard > .row .title { display: flex; align-items: center; margin-bottom: 6px; }
+  /* a service's settings: a grid of fields, each its name above its box, the boxes as tall and as
+     wide as their column; the checkboxes on the boxes' line */
+  .svset { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 14px; align-items: end;
+    margin: 0 12px; padding: 10px 0 12px; border-top: 1px solid var(--line); font-size: 12px; }
+  .svset .sfield { display: grid; gap: 4px; min-width: 0; }
+  .svset .sfield > span { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .svset .chk { display: inline-flex; align-items: center; gap: 7px; height: 28px; color: var(--text); cursor: pointer; }
+  .svset .chk input { margin: 0; accent-color: var(--cyan); }
+  .svset input:not([type=checkbox]), .svset select { width: 100%; height: 28px; box-sizing: border-box; font: inherit; font-size: 12px;
+    background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 0 8px; color-scheme: dark; }
+  .svset input:not([type=checkbox]):focus, .svset select:focus { outline: none; border-color: var(--cyan); }
   .svset.dim { opacity: .5; }
   .svset .changed { border-color: var(--amber) !important; box-shadow: 0 0 0 1px var(--amber); }
   .svset input[type=checkbox].changed { outline: 2px solid var(--amber); outline-offset: 1px; box-shadow: none; }
@@ -284,7 +291,6 @@
   .svlog { margin: 0 12px 10px; padding: 8px 10px; max-height: 22em; overflow: auto; background: var(--bg);
     border: 1px solid var(--line); border-radius: 4px; font: 11px/1.45 ui-monospace, monospace; color: var(--muted);
     white-space: pre-wrap; word-break: break-word; }
-  .svset select { max-width: 22em; }
   .svset .gone { color: var(--muted); font-style: italic; }
 </style>
 </head>
@@ -1303,7 +1309,7 @@ function settingsRow(s) {
     };
     inp.onchange = edit; if (p.type !== "boolean" && inp.tagName === "INPUT") inp.oninput = edit;
     if (p.type === "boolean") { lab.className = "chk"; lab.append(inp, " " + p.name); }
-    else { lab.append(p.name + " ", inp); }
+    else { lab.className = "sfield"; const t = document.createElement("span"); t.textContent = p.name; lab.append(t, inp); }
     box.appendChild(lab);
   }
   return box;
