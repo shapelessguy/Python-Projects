@@ -5,7 +5,8 @@ is what is seen of it (DWM's frame bounds), as KDE's frame geometry: the invisib
 borders are added back when it is moved. The windows listed are the ones Alt+Tab shows.
 
 Windows of a program running as administrator cannot be moved by one that is not
-(Windows' UIPI): run CyanManager elevated to place those.
+(Windows' UIPI): CyanManager moves and closes them all through the admin helper (admin.py),
+which runs this same code elevated.
 """
 from __future__ import annotations
 

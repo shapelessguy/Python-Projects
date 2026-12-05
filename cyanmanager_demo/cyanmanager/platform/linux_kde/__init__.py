@@ -17,6 +17,8 @@ from cyanmanager.services.volume import NAME as VOLUME
 from .hotkeys import KdeHotkeys
 from .icons import ThemeIcons
 from .launcher import DesktopLauncher
+from ..common.admin import AdminHelper, AdminLauncher
+from . import admin
 from .volume import KdeVolume
 from cyanmanager.services.audio_stream import NAME as AUDIO_STREAM
 from cyanmanager.services.ports import INPUT, PROGRAMS, SOUND
@@ -36,6 +38,7 @@ def create() -> Platform:
     bridge = KWinBridge()
     player = CommandPlayer("pw-play")
     volume = KdeVolume(borrowed)
+    helper = AdminHelper(admin.MODULE, admin.spawn, admin.set_prompt)
     backends = {
         HOTKEYS: KdeHotkeys(borrowed=borrowed),
         VOLUME: volume,
@@ -49,6 +52,6 @@ def create() -> Platform:
     return Platform(key="linux", name="linux_kde", desktop=KdeDesktop(bridge), processes=PsutilProcesses(),
                     catalog=DesktopEntryCatalog(), config_dir=config_dir(),
                     rules=PosixRules(), upgrade_profile=upgrade_profile, backends=backends, icons=ThemeIcons(),
-                    launcher=DesktopLauncher(), install_packages=install_packages, audio=volume,
+                    launcher=AdminLauncher(DesktopLauncher(), helper), admin=helper, install_packages=install_packages, audio=volume,
                     install_script=scripts_in(Path(__file__).parent / "install", ".sh"),
                     run_script=run_script)

@@ -14,6 +14,8 @@
   actions               what a hotkey can do
   services              the services (hotkeys...): on or off in this profile
   service NAME on|off   turn one on or off in the profile
+  admin-prompt on|off   whether the admin helper's start asks for the password (off: never;
+                        anything running as you then gets admin rights without one)
   serve [--port N]      the web API (127.0.0.1) and the profile's services (--no-services: not them)
 """
 from __future__ import annotations
@@ -44,6 +46,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("import"); p.add_argument("folder"); p.add_argument("--overwrite", action="store_true")
     sub.add_parser("link")
     p = sub.add_parser("service"); p.add_argument("name"); p.add_argument("state", choices=("on", "off"))
+    p = sub.add_parser("admin-prompt"); p.add_argument("state", choices=("on", "off"))
     p = sub.add_parser("serve"); p.add_argument("--port", type=int, default=8765); p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--no-services", action="store_true")
     a = ap.parse_args(argv)
@@ -58,6 +61,16 @@ def main(argv: list[str] | None = None) -> int:
         uvicorn.run(create_app(cm, run_services=not a.no_services), host=a.host, port=a.port)
         return 0
 
+    if a.cmd == "admin-prompt":
+        if cm.platform.admin is None:
+            print("this platform has no admin helper", file=sys.stderr)
+            return 1
+        try:
+            print(cm.platform.admin.set_prompt(a.state == "on"))
+        except RuntimeError as e:
+            print(e, file=sys.stderr)
+            return 1
+        return 0
     if a.cmd == "hotkeys":
         rows = hotkeys.describe()
         if a.json:

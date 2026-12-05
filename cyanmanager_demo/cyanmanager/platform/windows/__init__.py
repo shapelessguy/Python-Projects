@@ -11,6 +11,8 @@ def create() -> Platform:
     from ..common.packages import install as install_packages, run_script, scripts_in
     from ..common.processes import PsutilProcesses
     from ..common.rules import WindowsRules
+    from ..common.admin import AdminHelper, AdminLauncher, Forwarded
+    from . import admin
     from .catalog import StartMenuCatalog
     from .desktop import WinDesktop
     from cyanmanager.services.hotkeys import NAME as HOTKEYS
@@ -49,10 +51,11 @@ def create() -> Platform:
                                     / "Release" / "CyanLauncherManager.exe")],
     }
     volume = WindowsVolume()
+    helper = AdminHelper(admin.MODULE, admin.spawn, admin.set_prompt)   # every window move and input goes through it
     backends = {
         HOTKEYS: WindowsHotkeys(),
         VOLUME: volume,
-        INPUT: WindowsInput(),
+        INPUT: Forwarded(WindowsInput(), helper, admin.INPUT),
         SOUND: Sound(play, stop),
         PROGRAMS: Programs(cfg / "tools", known),
         POWER: WindowsPower(old / "tools" / "MultiMonitorTool" / "MultiMonitorTool.exe"),
@@ -60,9 +63,9 @@ def create() -> Platform:
         TIMER: WindowsTimer(old / "tools" / "Timer" / "Timer" / "bin" / "Release" / "net10.0-windows" / "Timer.exe"),
     }
     catalog = StartMenuCatalog()
-    return Platform(key="windows", name="windows", desktop=WinDesktop(), processes=PsutilProcesses(),
+    return Platform(key="windows", name="windows", desktop=Forwarded(WinDesktop(), helper, admin.DESKTOP), processes=PsutilProcesses(),
                     catalog=catalog, config_dir=cfg, rules=WindowsRules(),
                     upgrade_profile=upgrade_profile, backends=backends, icons=WindowsIcons(),
-                    launcher=WindowsLauncher(catalog), install_packages=install_packages, audio=volume,
+                    launcher=AdminLauncher(WindowsLauncher(catalog), helper), admin=helper, install_packages=install_packages, audio=volume,
                     install_script=scripts_in(Path(__file__).parent / "install", ".ps1"),
                     run_script=run_script)

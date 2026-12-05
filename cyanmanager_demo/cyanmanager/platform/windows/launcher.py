@@ -1,6 +1,7 @@
 """Starting programs on Windows, as the old CyanManager did: a Start menu app through
 shell:AppsFolder, a program or script with its arguments, as administrator through
-ShellExecute's "runas" (Windows asks first).
+ShellExecute's "runas": in the admin helper (admin.py), already elevated, so Windows does
+not ask each time.
 
 Started detached (no console, their own process group), so they outlive CyanManager.
 """

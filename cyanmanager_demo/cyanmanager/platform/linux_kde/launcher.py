@@ -1,6 +1,8 @@
 """Starting programs on Linux: a desktop entry as the menu starts it, or a command line.
 
 Started detached (a session of their own, output discarded), so they outlive CyanManager.
+As administrator only in the admin helper (admin.py), which runs as root: this launcher
+does not elevate anything itself.
 """
 from __future__ import annotations
 
@@ -36,6 +38,8 @@ def _spawn(cmd: list[str], cwd: str | None = None) -> None:
 
 class DesktopLauncher:
     def launch(self, spec: LaunchSpec) -> None:
+        if spec.elevated and os.geteuid() != 0:
+            raise RuntimeError("as administrator: only through the admin helper")
         if spec.entry:
             path = entry_path(spec.entry)
             if path is None:
@@ -43,7 +47,8 @@ class DesktopLauncher:
             if not spec.args and not spec.elevated:
                 _spawn(["gio", "launch", str(path)])
                 return
-            # with arguments: its Exec, field codes (%F...) dropped, then the arguments
+            # with arguments, or as root (gio needs the user's session): its Exec, field codes
+            # (%F...) dropped, then the arguments
             entry = read_entry(path) or {}
             try:
                 words = shlex.split(entry.get("Exec", ""))
@@ -53,13 +58,11 @@ class DesktopLauncher:
             if not words:
                 raise RuntimeError(f"{spec.entry}: its desktop entry has no Exec")
             cmd = [*words, *spec.args]
-            _spawn(["pkexec", *cmd] if spec.elevated else cmd, spec.cwd or entry.get("Path") or None)
+            _spawn(cmd, spec.cwd or entry.get("Path") or None)
             return
         if not spec.command:
             raise RuntimeError("nothing to start")
         cmd = list(spec.command)
         if shutil.which(cmd[0]) is None and not os.path.isfile(cmd[0]):
             raise RuntimeError(f"{cmd[0]} not found")
-        if spec.elevated:
-            cmd = ["pkexec", *cmd]
         _spawn(cmd, spec.cwd)

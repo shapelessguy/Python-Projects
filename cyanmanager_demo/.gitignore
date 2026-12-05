@@ -17,3 +17,4 @@ configurations/*.json
 # what the services write and use on this PC
 logs/
 tools/
+admin-pipe.json

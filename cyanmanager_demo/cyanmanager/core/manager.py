@@ -223,6 +223,28 @@ class CyanManager:
             threading.Thread(target=self._place_when_shown, args=(name,), name=f"place {name}", daemon=True).start()
         return spec
 
+    def start_admin(self) -> None:
+        """The platform's admin helper (one password prompt, always), allowed to start the programs
+        marked "as administrator" in any profile now. Raises if it did not start."""
+        if self.platform.admin is None:
+            return
+        specs: list[LaunchSpec] = []
+        for profile in self.store.list_profiles():
+            try:
+                apps = self.store.list_apps_in(profile)
+            except Exception as e:
+                log.warning("profile %s not read for the admin helper: %s", profile, e)
+                continue
+            for app in apps:
+                spec = app.launcher(self.platform.key)
+                if spec.elevated and spec not in specs:
+                    specs.append(spec)
+        self.platform.admin.start(specs)
+
+    def stop_admin(self) -> None:
+        if self.platform.admin is not None:
+            self.platform.admin.stop()
+
     place_timeout = 90.0    # how long a started application's window is waited for
     place_settle = 0.8      # after it shows: programs often size their window once more
 

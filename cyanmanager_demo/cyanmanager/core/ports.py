@@ -92,6 +92,24 @@ class Launcher(Protocol):
         ...
 
 
+class AdminHelper(Protocol):
+    """A process of the platform with administrator rights, asked for once (the OS's
+    prompt), that starts the programs marked "as administrator" and does whatever else of
+    the platform needs those rights (on Windows: moving windows, input)."""
+
+    def start(self, allowed: Sequence[LaunchSpec]) -> None:
+        """Start it (with CyanManager, whether or not any program is marked), to start
+        these programs as administrator; raises if it did not start (the prompt refused...)."""
+        ...
+
+    def stop(self) -> None: ...
+
+    def set_prompt(self, on: bool) -> str:
+        """Whether starting it asks for the password from now on (off: anything running as
+        the user gets these rights without a password); says what was done."""
+        ...
+
+
 class AppCatalog(Protocol):
     """The applications installed on this machine, that can be started by entry."""
 
@@ -134,6 +152,7 @@ class Platform:
     icons: IconProvider | None = None
     audio: AudioOutputs | None = None       # the audio outputs, for core/devices.py
     launcher: Launcher | None = None
+    admin: AdminHelper | None = None        # started with the services, stopped with them
     # pip-installs a requirements.txt: (did it go well, its output) (core/deps.py)
     install_packages: Callable[[Path], tuple[bool, str]] | None = None
     # a service's own setup for what pip cannot bring (programs, drivers): the platform's script

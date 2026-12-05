@@ -119,6 +119,12 @@ class ProfileStore:
             return [AppDefinition.from_dict(n, d) for n, d in sorted(self._data["applications"].items(),
                                                                        key=lambda kv: kv[0].casefold())]
 
+    def list_apps_in(self, profile: str) -> list[AppDefinition]:
+        """The applications of any profile, without switching to it."""
+        with self._lock:
+            data = self._data if profile == self._profile else self._load(profile)
+            return [AppDefinition.from_dict(n, d) for n, d in data["applications"].items()]
+
     def get_app(self, name: str) -> AppDefinition | None:
         with self._lock:
             d = self._data["applications"].get(name)

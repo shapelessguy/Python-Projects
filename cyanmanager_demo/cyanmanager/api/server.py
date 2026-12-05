@@ -4,6 +4,7 @@ Only on 127.0.0.1 for now: authentication comes with the services step.
 """
 from __future__ import annotations
 
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -20,6 +21,7 @@ from cyanmanager.core.placement import MODES
 from cyanmanager.core.store import ProfileError
 
 STATIC = Path(__file__).parent / "static"
+log = logging.getLogger(__name__)
 
 
 class FromWindow(BaseModel):
@@ -74,12 +76,17 @@ def create_app(cm: CyanManager, run_services: bool = False) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_app):
         if run_services:
+            try:        # before the services: they move windows and start programs through it
+                await run_in_threadpool(cm.start_admin)
+            except Exception as e:
+                log.error("%s", e)
             await run_in_threadpool(cm.services.start_all)
         try:
             yield
         finally:
             if run_services:
                 await run_in_threadpool(cm.services.stop_all)
+                cm.stop_admin()
 
     app = FastAPI(title="CyanManager", version="0.1.0", lifespan=lifespan)
 

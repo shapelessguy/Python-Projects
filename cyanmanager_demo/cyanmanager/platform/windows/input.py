@@ -2,7 +2,8 @@
 keyboard layout; a chord's keys as virtual keys. Screenshots are ShareX's, by its keys, as
 the old CyanManager took them (Ctrl+Alt+Shift+S a region, +D the active window).
 
-Windows refuses input into a program running as administrator from one that is not (UIPI).
+Windows refuses input into a program running as administrator from one that is not (UIPI):
+CyanManager sends it all through the admin helper (admin.py), which runs this same code elevated.
 """
 from __future__ import annotations
 
