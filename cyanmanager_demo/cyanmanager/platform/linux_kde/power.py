@@ -49,6 +49,16 @@ class KdePower:
             raise RuntimeError("ddcutil is not installed: it turns single screens on and off")
         ddc.set_power(screens, on)
 
+    def session_locked(self) -> bool | None:
+        # the lock screen is KDE's screen saver: org.freedesktop.ScreenSaver.GetActive -> "(true,)"
+        try:
+            out = subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.ScreenSaver",
+                                  "--object-path", "/ScreenSaver", "--method", "org.freedesktop.ScreenSaver.GetActive"],
+                                 capture_output=True, text=True, timeout=3, check=False).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        return True if "true" in out else False if "false" in out else None
+
     def monitors_on(self) -> bool | None:
         try:
             out = subprocess.run(["kscreen-doctor", "--dpms", "show"], capture_output=True, text=True,

@@ -8,7 +8,9 @@ switch, or an on/off from the page, the running set is brought in line.
 
 A service may also have
   settings   a tuple of actions.Param: what the page lets set, kept in the profile as
-             "services": {<name>: {"settings": {...}}}; read with ServiceManager.settings()
+             "services": {<name>: {"settings": {...}}}; read with ServiceManager.settings().
+             A running service restarts when they change, unless restart_on_settings is
+             False (it reads them as it goes)
   actions()  the actions it offers (hotkeys, the API, a language model): run_action() runs
              any of them, the core's included
   requirements  the path of its own requirements.txt (deps.py): while any is missing it
@@ -301,7 +303,8 @@ class ServiceManager:
                 raise ValueError(f"{name} has no setting {k!r}")
             new[k] = params[k].convert(v)
         self.cm.store.set_service(name, settings=new)
-        if self.get(name).running:
+        s = self.get(name)
+        if s.running and getattr(s, "restart_on_settings", True):
             self.restart(name)
         return new
 

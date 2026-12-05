@@ -18,15 +18,16 @@
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   body { margin: 0; font: 14px/1.4 system-ui, sans-serif; background: var(--bg); color: var(--text); }
-  header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 12px 24px; border-bottom: 1px solid var(--line); }
+  header { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px 18px; padding: 12px 24px; border-bottom: 1px solid var(--line); }
   header h1 { margin: 0; font-size: 18px; font-weight: 600; } header h1 span { color: var(--cyan); }
   nav { display: flex; gap: 4px; }
   nav button { padding: 6px 14px; font-size: 13px; }
   .subtabs { display: flex; gap: 0; } .subtabs button { border-radius: 0; padding: 5px 16px; font-size: 13px; }
   .subtabs button:first-child { border-radius: 6px 0 0 6px; } .subtabs button:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
   .sub { color: var(--muted); }
-  .status { margin-left: auto; color: var(--muted); font-size: 12px; }
-  main { padding: 16px 24px 40px; display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
+  .status { margin-left: auto; color: var(--muted); font-size: 12px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  header > :not(.status) { flex: none; }
+  main { padding: 14px 24px 40px; display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
   h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 6px; font-weight: 600; }
   .hint { color: var(--muted); font-size: 12px; margin: 0 0 10px; }
   .hint b { color: var(--text); font-weight: 600; }
@@ -199,9 +200,16 @@
   .dsave .power:hover { filter: brightness(1.3); color: #fff; }
   button.danger { border-color: #6b2a2d; color: var(--err); } button.danger:hover:not(:disabled) { border-color: var(--err); color: #fff; background: #4a1f22; }
 
-  #toast { position: fixed; right: 20px; top: 64px; background: var(--panel); border: 1px solid var(--line); white-space: pre-line;
-           border-radius: 8px; padding: 10px 14px; opacity: 0; transition: opacity .2s; max-width: 460px; pointer-events: none; z-index: 1000; }
-  #toast.show { opacity: 1; } #toast.err { border-color: var(--err); color: var(--err); }
+  /* the first row, the same on every tab: the tab's own (Map | List, or its title) and what the
+     last action said, which shows, stays a moment and fades */
+  #tabrow { display: flex; align-items: center; gap: 16px; height: 30px; padding: 14px 24px 0; }
+  #tabrow h2 { margin: 0; } #tabhead { flex: none; display: flex; align-items: center; }
+  #toast { margin-left: auto; min-width: 0; max-width: 70%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+           font-size: 13px; color: var(--muted); opacity: 0; transform: translateX(8px);
+           transition: opacity .25s, transform .25s; pointer-events: none; }
+  #toast::before { content: "✓"; color: var(--cyan); font-weight: 700; margin-right: 7px; }
+  #toast.show { opacity: 1; transform: none; pointer-events: auto; }
+  #toast.err { color: var(--err); } #toast.err::before { content: "✕"; color: var(--err); }
   /* a service: its row, its log and its settings in one box */
   .svcard { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
   .svcard.dim { opacity: .55; }
@@ -209,9 +217,16 @@
   .svset { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 12px; padding: 9px 0 10px; border-top: 1px solid var(--line);
     font-size: 12px; color: var(--muted, #888); }
   .svset label { display: inline-flex; align-items: center; gap: 6px; }
-  .svset input[type=text] { width: 14em; }
+  .svset input[type=text] { width: 14em; } .svset input[type=number] { width: 6em; }
   .svset input:not([type=checkbox]), .svset select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 2px 6px; color-scheme: dark; }
   .svset.dim { opacity: .5; }
+  .svset .changed { border-color: var(--amber) !important; box-shadow: 0 0 0 1px var(--amber); }
+  .svset input[type=checkbox].changed { outline: 2px solid var(--amber); outline-offset: 1px; box-shadow: none; }
+  /* the services' settings not saved yet: kept until Save and apply */
+  #sv-save { position: sticky; bottom: 12px; z-index: 20; display: flex; gap: 10px; align-items: center; justify-content: flex-end;
+             margin-top: 4px; padding: 10px 14px; background: var(--panel); border: 1px solid var(--amber); border-radius: 10px;
+             box-shadow: 0 6px 24px rgba(0,0,0,.45); }
+  #sv-count { margin-right: auto; color: var(--amber); font-size: 13px; }
   .dvcols { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px 24px; align-items: start; }
   .dvcols h3 { margin: 0 0 8px; font-size: 13px; font-weight: 500; color: var(--muted); }
   .dvcols .row { flex-wrap: nowrap; }
@@ -286,24 +301,24 @@
   <label class="sub">Profile <select id="profile"></select></label>
   <span class="status" id="status">…</span>
 </header>
+<div id="tabrow">
+  <div id="tabhead"><div class="subtabs" id="subtabs"><button data-sub="map">Map</button><button data-sub="list">List</button></div>
+    <h2 id="tabtitle"></h2></div>
+  <div id="toast"></div>
+</div>
 <main id="hkview" hidden>
   <section>
-    <div class="bar" style="margin-bottom:6px">
-      <h2 class="grow">Hotkeys</h2>
-      <button class="big primary" id="hk-add">+ Add hotkey</button>
-    </div>
     <p class="hint" id="hk-hint"></p>
     <div class="kbd-toolbar"><div class="chips" id="hk-layers"></div></div>
     <div class="kbd-card"><div class="kbd" id="hk-kbd"></div></div>
     <div class="bar hk-head"><h3 class="grow" id="hk-title"></h3><span class="meta" id="hk-note"></span>
-      <button id="hk-all" hidden>Show all</button></div>
+      <button id="hk-all" hidden>Show all</button><button class="primary" id="hk-add">+ Add hotkey</button></div>
     <div class="list" id="hk-list"></div>
     <div class="hk-addkey" id="hk-addkey"></div>
   </section>
 </main>
 <main id="dvview" hidden>
   <section>
-    <h2>Devices</h2>
     <div class="dvcols">
       <div><h3>Screens</h3><div class="list" id="dv-screens"></div></div>
       <div><h3>Audio outputs</h3><div class="list" id="dv-audio"></div></div>
@@ -312,12 +327,12 @@
 </main>
 <main id="svview" hidden>
   <section>
-    <h2>Services</h2>
     <div class="list" id="sv-list"></div>
   </section>
+  <div id="sv-save" hidden><span id="sv-count"></span>
+    <button id="sv-discard">Discard</button><button class="primary" id="sv-apply">Save and apply</button></div>
 </main>
 <main id="winview">
-  <div class="subtabs" id="subtabs"><button data-sub="map">Map</button><button data-sub="list">List</button></div>
   <section id="deskbar">
     <div class="bar" style="margin-bottom:6px">
       <h2 id="desk-title" class="grow">Virtual desktops</h2>
@@ -330,7 +345,6 @@
   </section>
   <section id="split"><div id="lpane"></div><aside id="detail"></aside></section>
 </main>
-<div id="toast"></div>
 <script>
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -342,7 +356,8 @@ const subOf = (v) => localStorage.getItem("cm.sub." + v) || "map";
 let scan = null, layout = null, viewDesk = 1, plannedDesks = 0, selected = null, drag = null, busy = false;
 
 function toast(msg, err = false) {
-  const t = $("#toast"); t.textContent = msg; t.className = "show" + (err ? " err" : "");
+  const t = $("#toast"); t.textContent = String(msg).split("\n").join(" · "); t.title = msg;
+  t.className = "show" + (err ? " err" : "");
   clearTimeout(toast.h); toast.h = setTimeout(() => t.className = "", err ? 5000 : 3500);
 }
 async function api(method, path, body) {
@@ -1234,6 +1249,20 @@ document.addEventListener("keydown", (e) => {
 
 // ------------------------------------------------------------------ services
 let services = null;
+const pendingSet = {};      // {service: {setting: value}}: changed on the page, not saved yet
+function saveBar() {
+  const n = Object.values(pendingSet).reduce((k, o) => k + Object.keys(o).length, 0);
+  $("#sv-save").hidden = !n;
+  $("#sv-count").textContent = `${n} unsaved change${n === 1 ? "" : "s"}`;
+}
+$("#sv-discard").onclick = () => { for (const k in pendingSet) delete pendingSet[k]; saveBar(); renderServices(); };
+$("#sv-apply").onclick = () => act(async () => {
+  for (const [name, values] of Object.entries(pendingSet)) {
+    services = await api("PUT", `/api/services/${encodeURIComponent(name)}/settings`, values);
+    delete pendingSet[name];
+  }
+  saveBar(); renderServices();
+}, "Settings saved and applied");
 function settingsRow(s) {
   const box = document.createElement("div");
   box.className = "svset";
@@ -1258,8 +1287,21 @@ function settingsRow(s) {
       inp.type = { boolean: "checkbox", time: "time", integer: "number", number: "number" }[p.type] || "text";
       if (p.type === "boolean") inp.checked = !!p.value; else inp.value = p.value ?? "";
     }
-    inp.onchange = () => act(() => api("PUT", `/api/services/${encodeURIComponent(s.name)}/settings`,
-      { [p.name]: p.type === "boolean" ? inp.checked : inp.value }).then((sv) => { services = sv; renderServices(); }), `${s.name}: ${p.name}`);
+    // changed here: kept, marked, until Save and apply (or Discard)
+    const read = () => p.type === "boolean" ? inp.checked : inp.value;
+    const mine = pendingSet[s.name] || {};
+    if (p.name in mine) {
+      if (p.type === "boolean") inp.checked = mine[p.name]; else inp.value = mine[p.name];
+      inp.classList.add("changed");
+    }
+    const edit = () => {
+      const v = read(), all = pendingSet[s.name] ||= {};
+      if (String(v) === String(p.type === "boolean" ? !!p.value : p.value ?? "")) delete all[p.name]; else all[p.name] = v;
+      if (!Object.keys(all).length) delete pendingSet[s.name];
+      inp.classList.toggle("changed", p.name in (pendingSet[s.name] || {}));
+      saveBar();
+    };
+    inp.onchange = edit; if (p.type !== "boolean" && inp.tagName === "INPUT") inp.oninput = edit;
     if (p.type === "boolean") { lab.className = "chk"; lab.append(inp, " " + p.name); }
     else { lab.append(p.name + " ", inp); }
     box.appendChild(lab);
@@ -1369,6 +1411,8 @@ function render() {
   $("#hkview").hidden = view !== "hotkeys"; $("#svview").hidden = view !== "services";
   $("#dvview").hidden = view !== "devices";
   $("#winview").hidden = ["hotkeys", "services", "devices"].includes(view);
+  $("#subtabs").hidden = !["layout", "live"].includes(view);
+  $("#tabtitle").textContent = { hotkeys: "Hotkeys", devices: "Devices", services: "Services" }[view] || "";
   if (["hotkeys", "services", "devices"].includes(view)) syncOverlay(null);
   if (view === "devices") return renderDevices();
   if (view === "hotkeys") return renderHotkeys();
@@ -1409,7 +1453,8 @@ async function refresh(force = false) {
     catch (e) { $("#status").textContent = "error: " + e.message; }
     return;
   }
-  if (view === "services") {
+  if (view === "services") {   // not while a setting is being typed: it would lose the focus
+    if (!force && document.activeElement?.matches("#sv-list input, #sv-list select")) return;
     try { const sv = await api("GET", "/api/services"), seen = JSON.stringify(["services", sv]);
           if (seen === lastSeen && !force) return;
           services = sv; lastSeen = seen; renderServices();

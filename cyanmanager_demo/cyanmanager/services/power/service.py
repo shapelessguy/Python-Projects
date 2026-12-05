@@ -1,12 +1,13 @@
 """Start&Shutdown: the old CyanManager's start and end of the day.
 
-- At start: the screens and the desk lights on (TURN_ON_MONITORS), and, if set, the
-  profile's start-up applications started and put in place (STARTUP).
+- At start (CyanManager's, once: not again on a profile switch or a change of its settings):
+  the screens and the desk lights on (TURN_ON_MONITORS), and, if set, the profile's start-up
+  applications started and put in place (STARTUP).
 - While running, every 2 s: the pointer moving (or a key, the page, the phone: any action)
   is someone at the PC. Within the shutdown window ("Shutdown from".."Shutdown to") and
   with "Shutdown" on, nobody for "Inactivity to Shutdown" shuts the PC down, in a minute
   that any movement cancels. Outside it, "Mouse Jiggle" nudges the pointer after a minute
-  of nobody, so the PC does not lock or sleep.
+  of nobody, so the PC does not lock or sleep (not at the lock screen, as the old one).
 - When the session ends: the desk lights off and Screen 1 primary again (core/devices.py
   service's); the lights on again if the end is called off.
 
@@ -51,11 +52,12 @@ class PowerService(BaseService):
     description = "Screens and lights on at start; off when the session ends; shutdown when nobody is there."
     default_enabled = True
     loop_every = 2.0
+    restart_on_settings = False      # read as it goes: a change must not run the start (screens, lights) again
     settings = (
         Param("Mouse Jiggle", "boolean", "nudge the pointer when nobody is there, outside the shutdown window",
               default=False),
         Param("Shutdown", "boolean", "shut down when nobody is there, within the window", default=False),
-        Param("Inactivity to Shutdown", "time", "how long nobody, before shutting down (hh:mm)", default="02:00"),
+        Param("Inactivity to Shutdown", "integer", "minutes of nobody at the PC before it shuts down", default=120),
         Param("Shutdown from", "time", "the window's start", default="02:00"),
         Param("Shutdown to", "time", "the window's end", default="08:00"),
         Param("Screens off", "string", "which screens SHUTDOWN_MONITORS turns off, by their number in "
@@ -74,6 +76,8 @@ class PowerService(BaseService):
         self.shutdown_at: float | None = None
         self._dark = False                 # the screens and lights turned off by us, not back on yet
         self._lit: bool | None = None      # the lights, as we last left them (None: not known)
+        self._turning = threading.Lock()   # one on / off at a time: the ceiling light's "rgb" is a toggle
+        self._started = False              # the start's screens and lights: once, when CyanManager starts
 
     @property
     def available(self) -> str | None:
@@ -99,7 +103,10 @@ class PowerService(BaseService):
 
     def _at_start(self) -> None:
         # not "rgb": a toggle, and at start nobody knows whether the ceiling light is on
-        self._lights_on(screens=True, top_toggle=False)
+        if not self._started:
+            self._started = True
+            with self._turning:
+                self._lights_on(screens=True, top_toggle=False)
         if self.setting("Startup apps") and not self._started_apps:
             self._started_apps = True
             self.startup()
@@ -126,11 +133,12 @@ class PowerService(BaseService):
                 if s["connected"] and s["number"] in want and s["connector"]]
 
     def monitors_on(self) -> None:
-        if self._lit:              # already on (they followed the screens): "rgb" would turn the top off
-            self._dark = False
-            self.backend.monitors(True, self._screens())
-            return
-        self._lights_on(screens=True)
+        with self._turning:
+            if self._lit:          # already on (they followed the screens): "rgb" would turn the top off
+                self._dark = False
+                self.backend.monitors(True, self._screens())
+                return
+            self._lights_on(screens=True)
 
     def _lights_on(self, screens: bool, top_toggle: bool = True) -> None:
         # The ceiling light is switched off by "rgb" (a toggle, after "heart" in monitors_off):
@@ -160,12 +168,21 @@ class PowerService(BaseService):
                 return
             on = self.backend.monitors_on()
             seen_off = seen_off or on is False
-            if self._dark and seen_off and on:
-                log.warning("Start&Shutdown: the screens woke up, lights on")
-                self._lights_on(screens=False)
+            if seen_off and on:
+                with self._turning:
+                    if self._dark:          # not already back on by TURN_ON_MONITORS meanwhile
+                        log.warning("Start&Shutdown: the screens woke up, lights on")
+                        self._lights_on(screens=False)
                 return
 
     def monitors_off(self) -> None:
+        with self._turning:
+            self._monitors_off()
+
+    def _monitors_off(self) -> None:
+        if self._lit is False:     # the lights are off already: "rgb" again would turn the top on
+            self.backend.monitors(False, self._screens())
+            return
         self._lit = False
         act = self.cm.services.try_action
         act("TURN_OFF_MOUSEPAD")
@@ -214,13 +231,14 @@ class PowerService(BaseService):
             self._since = now
         elif not window:
             self._since = now
-            if s["Mouse Jiggle"] and not self._dark and self.input is not None and now - self.cm.services.last_interaction > JIGGLE_AFTER:
+            # not while the screens are off by us, nor at the lock screen (it would keep it lit), as the old one
+            if s["Mouse Jiggle"] and not self._dark and self.input is not None \
+                    and now - self.cm.services.last_interaction > JIGGLE_AFTER and not self.backend.session_locked():
                 self.input.move(1, 0)
                 self.input.move(-1, 0)
         else:
             self._since = max(self._since, self.cm.services.last_interaction)
-        h, m = (int(x) for x in s["Inactivity to Shutdown"].split(":"))
-        if s["Shutdown"] and window and now - self._since > 3600 * h + 60 * m:
+        if s["Shutdown"] and window and now - self._since > 60 * s["Inactivity to Shutdown"]:
             self._shutdown()
             self._since = time.time()
 

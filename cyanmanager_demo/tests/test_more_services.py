@@ -228,7 +228,7 @@ def test_shutdown_window_and_nobody_there(cm):
     assert in_window(t(23, 30), t(23, 0), t(1, 0)) and in_window(t(0, 30), t(23, 0), t(1, 0))
     power = cm.services.get("Start&Shutdown")
     backend = cm.platform.backends["Start&Shutdown"]
-    cm.services.set_settings("Start&Shutdown", {"Shutdown": True, "Inactivity to Shutdown": "00:00",
+    cm.services.set_settings("Start&Shutdown", {"Shutdown": True, "Inactivity to Shutdown": 0,
                                                 "Shutdown from": "00:00", "Shutdown to": "23:59"})
     power.COUNTDOWN = 3
     power._last_pos = backend.pos
@@ -491,3 +491,56 @@ def _rms_db(path) -> float:
     loud = [i for i, v in enumerate(vals) if abs(v) > edge]
     part = vals[loud[0]:loud[-1] + 1]
     return 10 * math.log10(sum(v * v for v in part) / len(part) / 32768 ** 2)
+
+
+def _room_log(cm, monkeypatch):
+    """CyanHouse's commands as they go out, without a CyanHouse."""
+    sent = []
+    monkeypatch.setattr(cm.services.get("CyanHouse"), "send",
+                        lambda topic, cmd, wait=False, timeout=2: sent.append(f"{topic} {cmd}"))
+    return sent
+
+
+def test_screens_off_twice_leaves_the_ceiling_light_off(cm, monkeypatch):
+    """The ceiling light's "rgb" is a toggle: a second "off" switches only the screens."""
+    sent = _room_log(cm, monkeypatch)
+    power = cm.services.get("Start&Shutdown")
+    power.monitors_off()
+    assert sent.count("top rgb") == 1
+    power.monitors_off()
+    assert sent.count("top rgb") == 1
+    power.monitors_on()
+    assert sent.count("top rgb") == 2
+
+
+def test_power_settings_change_without_running_the_start_again(cm, monkeypatch):
+    """Its settings are read as it goes: a change does not restart it (the start's screens and
+    lights on again), and the start runs once, not on each start of the service."""
+    sent = _room_log(cm, monkeypatch)
+    power = cm.services.get("Start&Shutdown")
+    power.start()
+    try:
+        assert wait_for(lambda: "top heart" in sent)
+        n = len(sent)
+        cm.services.set_settings("Start&Shutdown", {"Mouse Jiggle": True})
+        power.stop()
+        power.start()
+        time.sleep(0.5)
+        assert len(sent) == n
+    finally:
+        power.stop()
+
+
+def test_no_jiggle_at_the_lock_screen(cm):
+    power = cm.services.get("Start&Shutdown")
+    backend, mouse = power.backend, cm.platform.backends["Input"]
+    cm.services.set_settings("Start&Shutdown", {"Mouse Jiggle": True, "Shutdown from": "00:00", "Shutdown to": "00:00"})
+    power._last_pos = backend.pos
+    cm.services.last_interaction = time.time() - 120
+    moved = lambda: sum(1 for d in mouse.done if d[0] == "move")
+    backend.locked = True
+    power.tick()
+    assert moved() == 0
+    backend.locked = False
+    power.tick()
+    assert moved() == 2

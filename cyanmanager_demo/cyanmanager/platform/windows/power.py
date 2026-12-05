@@ -21,6 +21,11 @@ HWND_BROADCAST = W.HWND(0xFFFF)
 WM_SYSCOMMAND, SC_MONITORPOWER = 0x0112, 0xF170
 WM_QUERYENDSESSION, WM_ENDSESSION, WM_DESTROY = 0x0011, 0x0016, 0x0002
 LRESULT = ctypes.c_ssize_t
+DESKTOP_SWITCHDESKTOP, UOI_NAME = 0x0100, 2
+OpenInputDesktop = win32._proto(win32.user32, "OpenInputDesktop", W.HANDLE, W.DWORD, W.BOOL, W.DWORD)
+CloseDesktop = win32._proto(win32.user32, "CloseDesktop", W.BOOL, W.HANDLE)
+GetUserObjectInformationW = win32._proto(win32.user32, "GetUserObjectInformationW", W.BOOL, W.HANDLE, ctypes.c_int,
+                                         ctypes.c_void_p, W.DWORD, ctypes.POINTER(W.DWORD))
 WNDPROC = ctypes.WINFUNCTYPE(LRESULT, W.HWND, W.UINT, W.WPARAM, W.LPARAM)
 
 
@@ -55,6 +60,19 @@ class WindowsPower:
     def cursor(self) -> tuple[int, int] | None:
         pt = win32.POINT()
         return (pt.x, pt.y) if GetCursorPos(ctypes.byref(pt)) else None
+
+    def session_locked(self) -> bool | None:
+        # locked: the input desktop is Winlogon's (or not ours to open), not "Default"
+        desk = OpenInputDesktop(0, False, DESKTOP_SWITCHDESKTOP)
+        if not desk:
+            return True
+        try:
+            name = ctypes.create_unicode_buffer(64)
+            if not GetUserObjectInformationW(desk, UOI_NAME, name, ctypes.sizeof(name), None):
+                return None
+            return name.value.casefold() != "default"
+        finally:
+            CloseDesktop(desk)
 
     def monitors_on(self) -> bool | None:
         return None                     # Windows does not say

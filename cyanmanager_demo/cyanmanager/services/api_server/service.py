@@ -21,7 +21,7 @@ PORT = 10000
 
 class ApiServerService(BaseService):
     name = NAME
-    description = "Port 10000 for CyanHouse and the phone: actions, mouse pad, sound, voice, documents."
+    description = "For CyanHouse and the phone, on its port: actions, mouse pad, sound, voice, documents."
     default_enabled = True
     settings = (Param("Port", "integer", "where it listens, on every network", default=PORT),)
 

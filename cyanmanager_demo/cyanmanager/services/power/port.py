@@ -14,6 +14,10 @@ class PowerBackend(Protocol):
         if None: standby, any input wakes them."""
         ...
 
+    def session_locked(self) -> bool | None:
+        """Whether the session is locked (the lock screen up); None if unknown."""
+        ...
+
     def monitors_on(self) -> bool | None:
         """Whether every screen's standby is over (a key, the mouse...); None if unknown."""
         ...

@@ -283,6 +283,9 @@ class FakePower:
     def monitors_on(self):
         return getattr(self, "screens_on", None)
 
+    def session_locked(self):
+        return getattr(self, "locked", False)
+
     def schedule_shutdown(self, seconds):
         self.shutdown = seconds
 

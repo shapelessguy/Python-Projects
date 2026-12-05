@@ -5,8 +5,8 @@ this starts llama-server, restarts it if it dies, and stops it -- freeing the VR
 turned off. llama-server downloads the weights itself the first time (6.5 GB for Q4_K_M).
 It listens on this PC only (URL); everyone reaches it through the API server, at /clef/...
 
-llama-server is found on the PATH or under <config dir>/tools/ (the Programs backend):
-on Windows, llama.cpp's CUDA release unzipped there with its cudart zip.
+llama-server is found by the Programs backend: on the PATH, under <config dir>/tools/ (where
+its install script puts llama.cpp's CUDA release), or where the old CyanManager kept it.
 """
 from __future__ import annotations
 
@@ -44,7 +44,6 @@ class ClefService(BaseService):
         # 4096 needs ~1.3 GB, 8192 ~5 GB, 16384 (the model's own maximum) ~20 GB
         Param("Max prompt", "string", "the longest prompt, in tokens: more takes much more GPU memory",
               default="4096", choices=("2048", "4096", "8192", "16384")),
-        Param("llama-server", "string", "its path, if not on the PATH or under tools/", default="", required=False),
     )
 
     def __init__(self, cm, programs: "ProgramsBackend | None"):
@@ -55,16 +54,13 @@ class ClefService(BaseService):
         self.ready = False
 
     def _exe(self) -> str | None:
-        own = self.setting("llama-server")
-        if own:
-            return own if Path(own).exists() else None
         return self.programs.find("llama-server") if self.programs else None
 
     @property
     def available(self) -> str | None:
         if self.programs is None:
             return "cannot start programs on this platform yet"
-        return None if self._exe() else "llama-server not found (PATH, tools/, or its setting)"
+        return None if self._exe() else "llama-server not found (PATH or tools/: Install brings it)"
 
     def log_path(self) -> Path:
         return Path(self.cm.platform.config_dir) / "logs" / "clef_flash.log"
