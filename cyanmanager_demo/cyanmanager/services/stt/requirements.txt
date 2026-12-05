@@ -1,0 +1,8 @@
+# Speech to text (Whisper) and back (Piper), on the GPU
+openai-whisper
+piper-tts
+numpy
+
+# torch with CUDA: PyTorch's own index beside PyPI
+--extra-index-url https://download.pytorch.org/whl/cu130
+torch

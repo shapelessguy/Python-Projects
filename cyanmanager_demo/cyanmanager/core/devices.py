@@ -1,0 +1,176 @@
+"""The PC's screens and audio outputs, and what the profile calls them: each screen may have a
+number (Screen 1, Screen 2...: PRIMARY_SCREEN_<n> makes it primary), each output a role
+(speakers, headphones: SPEAKERS / HEADPHONES switch to it).
+
+Kept in the profile as
+    "devices": {"screens": {<display id>: {"name": ..., "number": 1}},
+                "audio":   {<output id>:  {"name": ..., "role": "speakers"}}}
+by id, so a screen or a pair of headphones not there now keeps its number or role (and is
+listed, not connected). A number or a role belongs to one device at a time: giving it to
+another swaps them.
+"""
+from __future__ import annotations
+
+import threading
+from typing import TYPE_CHECKING, Any
+
+from .actions import Action
+
+if TYPE_CHECKING:
+    from .manager import CyanManager
+
+ROLES = ("speakers", "headphones")
+SECTION = "devices"
+
+
+class Devices:
+    def __init__(self, cm: "CyanManager"):
+        self.cm = cm
+        self._lock = threading.Lock()
+
+    # ------------------------------------------------------------ what is there
+
+    def _saved(self) -> dict[str, dict]:
+        saved = self.cm.store.section(SECTION, None)
+        if not isinstance(saved, dict):
+            saved = self._from_old_settings()
+        return {"screens": dict(saved.get("screens") or {}), "audio": dict(saved.get("audio") or {})}
+
+    def _outputs(self) -> list[dict]:
+        audio = self.cm.platform.audio
+        if audio is None:
+            return []
+        try:
+            return audio.outputs()
+        except Exception:
+            return []
+
+    def screens(self) -> list[dict]:
+        """Every screen connected, then those the profile remembers that are not."""
+        saved = self._saved()["screens"]
+        out = [{"id": d.id, "name": d.name, "connector": d.connector, "primary": d.primary, "connected": True,
+                "width": d.rect.width, "height": d.rect.height, "number": (saved.get(d.id) or {}).get("number")}
+               for d in self.cm.displays()]
+        seen = {s["id"] for s in out}
+        out += [{"id": i, "name": v.get("name", i), "connector": "", "primary": False, "connected": False,
+                 "width": None, "height": None, "number": v.get("number")}
+                for i, v in saved.items() if i not in seen]
+        return out
+
+    def audio(self) -> list[dict]:
+        """Every output there is now, then those the profile remembers that are not."""
+        saved = self._saved()["audio"]
+        out = [{"id": o["id"], "name": o["name"], "default": bool(o["default"]), "connected": True,
+                "role": (saved.get(o["id"]) or {}).get("role")} for o in self._outputs()]
+        seen = {o["id"] for o in out}
+        out += [{"id": i, "name": v.get("name", i), "default": False, "connected": False, "role": v.get("role")}
+                for i, v in saved.items() if i not in seen]
+        return out
+
+    def describe(self) -> dict[str, Any]:
+        return {"screens": self.screens(), "audio": self.audio(), "roles": list(ROLES),
+                "has_audio": self.cm.platform.audio is not None}
+
+    # ------------------------------------------------------------ naming them
+
+    def _assign(self, kind: str, key: str, device_id: str, value: Any, name: str) -> None:
+        with self._lock:
+            saved = self._saved()
+            part = saved[kind]
+            old = (part.get(device_id) or {}).get(key)
+            if value is not None:
+                for other_id, other in part.items():      # whoever had it takes this one's old value
+                    if other_id != device_id and other.get(key) == value:
+                        other[key] = old
+            part[device_id] = {**part.get(device_id, {}), "name": name, key: value}
+            for i in [i for i, v in part.items() if v.get(key) is None]:
+                del part[i]
+            self.cm.store.put_section(SECTION, saved)
+
+    def set_screen_number(self, screen_id: str, number: int | None) -> dict:
+        hit = next((s for s in self.screens() if s["id"] == screen_id), None)
+        if hit is None:
+            raise KeyError(f"no screen {screen_id!r}")
+        if number is not None and (not isinstance(number, int) or number < 1):
+            raise ValueError("a screen's number is 1 or more")
+        self._assign("screens", "number", screen_id, number, hit["name"])
+        return self.describe()
+
+    def set_audio_role(self, output_id: str, role: str | None) -> dict:
+        hit = next((o for o in self.audio() if o["id"] == output_id), None)
+        if hit is None:
+            raise KeyError(f"no audio output {output_id!r}")
+        if role is not None and role not in ROLES:
+            raise ValueError(f"a role is one of {', '.join(ROLES)}")
+        self._assign("audio", "role", output_id, role, hit["name"])
+        return self.describe()
+
+    # ------------------------------------------------------------ using them
+
+    def output_role(self) -> str | None:
+        """The role of the default output now ("speakers", "headphones"), if it has one."""
+        return next((o["role"] for o in self.audio() if o["default"]), None)
+
+    def use_output(self, output_id: str) -> None:
+        hit = next((o for o in self.audio() if o["id"] == output_id), None)
+        if hit is None:
+            raise KeyError(f"no audio output {output_id!r}")
+        if not hit["connected"]:
+            raise ValueError(f"{hit['name']} is not connected")
+        if not hit["default"]:
+            self.cm.platform.audio.set_output(output_id)
+
+    def use_role(self, role: str) -> dict:
+        hit = next((o for o in self.audio() if o["role"] == role), None)
+        if hit is None:
+            raise ValueError(f"no output is the {role}: choose one in Devices")
+        if not hit["connected"]:
+            raise ValueError(f"{hit['name']} (the {role}) is not connected")
+        self.use_output(hit["id"])
+        return hit
+
+    def make_primary(self, number: int) -> list:
+        hit = next((s for s in self.screens() if s["number"] == number), None)
+        if hit is None:
+            raise ValueError(f"no screen is Screen {number}: choose one in Devices")
+        if not hit["connected"]:
+            raise ValueError(f"{hit['name']} (Screen {number}) is not connected")
+        return self.cm.set_primary([hit["id"]])
+
+    def actions(self) -> list[Action]:
+        out = [Action(r.upper(), f"Switch the audio output to the {r}.", lambda cm, a, r=r: self.use_role(r))
+               for r in ROLES]
+        # from the profile only: asking the OS for its screens is slow, and this is asked often
+        numbers = sorted({v.get("number") for v in self._saved()["screens"].values() if v.get("number")} | {1, 2})
+        out += [Action(f"PRIMARY_SCREEN_{n}", f"Make screen {n} the primary display.",
+                       lambda cm, a, n=n: self.make_primary(n)) for n in numbers]
+        return out
+
+    # ------------------------------------------------------------ the old Devices service
+
+    def _from_old_settings(self) -> dict:
+        """What the Devices service's settings named (part of a name), matched to the devices
+        there are now; kept, and the service's entry dropped."""
+        old = (self.cm.store.get_services().get("Devices") or {}).get("settings") or {}
+        saved: dict[str, dict] = {"screens": {}, "audio": {}}
+        if not old:
+            return saved
+        for role in ROLES:
+            want = str(old.get(role.capitalize()) or "").casefold()
+            hit = next((o for o in self._outputs() if want and (want in o["name"].casefold()
+                                                                   or want in o["id"].casefold())), None)
+            if hit:
+                saved["audio"][hit["id"]] = {"name": hit["name"], "role": role}
+        from .displays import find_display
+        displays = self.cm.displays()
+        for n in (1, 2):
+            for part in str(old.get(f"Screen {n}") or "").split(","):
+                d = find_display(part, displays)
+                if d is not None and d.id not in saved["screens"]:
+                    saved["screens"][d.id] = {"name": d.name, "number": n}
+                    break
+        self.cm.store.put_section(SECTION, saved)
+        services = self.cm.store.section("services", {})
+        services.pop("Devices", None)
+        self.cm.store.put_section("services", services)
+        return saved

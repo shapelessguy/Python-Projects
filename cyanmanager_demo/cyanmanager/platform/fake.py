@@ -4,6 +4,7 @@ Its config goes to a temporary folder unless CYANMANAGER_CONFIG says otherwise.
 """
 from __future__ import annotations
 
+import math
 import os
 import tempfile
 from dataclasses import dataclass, field
@@ -14,6 +15,10 @@ from cyanmanager.core.models import (DesktopState, Display, InstalledApp, Proces
 from cyanmanager.core.ports import Platform
 from cyanmanager.services.hotkeys import NAME as HOTKEYS
 from cyanmanager.services.volume import NAME as VOLUME
+from cyanmanager.services.audio_stream import NAME as AUDIO_STREAM
+from cyanmanager.services.ports import INPUT, PROGRAMS, SOUND
+from cyanmanager.services.power import NAME as POWER
+from cyanmanager.services.timer import NAME as TIMER
 from .common.rules import PosixRules
 from .windows.legacy import upgrade_profile
 
@@ -175,6 +180,9 @@ class FakeVolume:
     def set_level(self, level: float) -> None:
         self._level = level
 
+    def decibels_at(self, level: float) -> float:
+        return 60 * math.log10(level) if level > 0 else float("-inf")    # PipeWire's
+
     def muted(self) -> bool:
         return self._muted
 
@@ -212,12 +220,133 @@ class FakeIcons:
         return svg.encode(), "image/svg+xml"
 
 
+class FakeInput:
+    """Records what it was asked to do."""
+    def __init__(self):
+        self.done: list[tuple] = []
+
+    def move(self, dx, dy):
+        self.done.append(("move", dx, dy))
+
+    def click(self, button="left"):
+        self.done.append(("click", button))
+
+    def scroll(self, steps):
+        self.done.append(("scroll", steps))
+
+    def type_text(self, text):
+        self.done.append(("type", text))
+
+    def press(self, key):
+        self.done.append(("press", key))
+
+    def screenshot(self, window=False):
+        self.done.append(("screenshot", window))
+
+
+class FakeSound:
+    def __init__(self):
+        self.played: list = []
+
+    def play(self, path, volume=1.0):
+        self.played.append(Path(path).name)
+
+    def play_wav(self, data):
+        self.played.append(("wav", len(data)))
+
+
+class FakeTimer:
+    def __init__(self):
+        self.ring, self.shown = None, 0
+
+    def start(self, ring):
+        self.ring = ring
+
+    def show(self):
+        self.shown += 1
+
+    def stop(self):
+        self.ring = None
+
+
+class FakePower:
+    def __init__(self):
+        self.pos, self.screens_on, self.shutdown, self.watching = (0, 0), True, None, None
+
+    def cursor(self):
+        return self.pos
+
+    def monitors(self, on, screens=None):
+        self.screens_on = on
+        self.screens_switched = None if screens is None else [s["connector"] for s in screens]
+
+    def monitors_on(self):
+        return getattr(self, "screens_on", None)
+
+    def schedule_shutdown(self, seconds):
+        self.shutdown = seconds
+
+    def cancel_shutdown(self):
+        self.shutdown = None
+
+    def watch_session_end(self, ending, cancelled):
+        self.watching = (ending, cancelled)
+
+    def unwatch_session_end(self):
+        self.watching = None
+
+
+class FakeCapture:
+    class _Cap:
+        rate, channels, device = 48000, 2, "Fake speakers"
+
+        def __init__(self):
+            self.n = 0
+
+        def read(self):
+            import time
+            time.sleep(0.01)
+            self.n += 1
+            return b"\0" * 3840
+
+        def close(self):
+            pass
+
+    def default_output(self):
+        return "fake"
+
+    def open(self):
+        return self._Cap()
+
+
+class FakePrograms:
+    def __init__(self):
+        self.spawned: list[list[str]] = []
+
+    def find(self, name):
+        return None
+
+    def spawn(self, argv, log=None):
+        self.spawned.append(list(argv))
+        raise OSError("no programs in the fake platform")
+
+    def running(self, path):
+        return []
+
+    def kill(self, pids):
+        pass
+
+
 def create(config_dir: Path | None = None) -> Platform:
     if config_dir is None:
         env = os.environ.get("CYANMANAGER_CONFIG")
         config_dir = Path(env) if env else Path(tempfile.mkdtemp(prefix="cyanmanager-fake-"))
+    volume = FakeVolume()
     return Platform(key="linux", name="fake", desktop=FakeDesktop(), processes=FakeProcesses(),
                     catalog=FakeCatalog(), config_dir=Path(config_dir),
                     rules=PosixRules(), upgrade_profile=upgrade_profile,
-                    backends={HOTKEYS: FakeHotkeys(), VOLUME: FakeVolume()}, icons=FakeIcons(),
+                    audio=volume, backends={HOTKEYS: FakeHotkeys(), VOLUME: volume, INPUT: FakeInput(), SOUND: FakeSound(),
+                              POWER: FakePower(), AUDIO_STREAM: FakeCapture(), PROGRAMS: FakePrograms(),
+                              TIMER: FakeTimer()},
+                    icons=FakeIcons(),
                     launcher=FakeLauncher())

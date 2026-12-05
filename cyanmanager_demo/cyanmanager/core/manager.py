@@ -7,6 +7,7 @@ import time
 
 from .models import (AppDefinition, AppPlacement, Display, InstalledApp, LaunchSpec, Rect, ScanResult, WindowInfo,
                      WindowState)
+from .devices import Devices
 from .services import ServiceManager
 from .displays import display_order
 from .layout import capture, desktops_needed, plan
@@ -29,6 +30,7 @@ class CyanManager:
         self._catalog_at = 0.0
         self._catalog_lock = threading.Lock()
         self._icons: dict[tuple[str, str, int], tuple[bytes, str] | None] = {}
+        self.devices = Devices(self)
         self.services = ServiceManager(self)   # filled by cyanmanager.services.install (build.py)
 
     # ------------------------------------------------------------ scanning

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -258,6 +258,70 @@ def create_app(cm: CyanManager, run_services: bool = False) -> FastAPI:
         except KeyError as e:
             raise HTTPException(status_code=404, detail=str(e))
         return cm.services.describe()
+
+    @app.put("/api/services/{name}/settings")
+    async def service_settings(name: str, body: dict):
+        try:
+            await run_in_threadpool(cm.services.set_settings, name, body)
+        except KeyError as e:
+            raise HTTPException(status_code=404, detail=str(e))
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        return cm.services.describe()
+
+    @app.post("/api/services/{name}/install")
+    async def service_install(name: str):
+        """pip-install its requirements.txt, in the background: describe() says "installing"."""
+        try:
+            cm.services.install(name)
+        except KeyError as e:
+            raise HTTPException(status_code=404, detail=str(e))
+        return cm.services.describe()
+
+    @app.get("/api/devices")
+    def devices():
+        """The screens and the audio outputs, with their numbers and roles."""
+        return cm.devices.describe()
+
+    @app.put("/api/devices/screens/{screen_id:path}")
+    def screen_number(screen_id: str, body: dict):
+        """{"number": 1} (or null): this screen is Screen 1, whoever was takes its old number;
+        {"primary": true}: make it the primary screen now."""
+        try:
+            if body.get("primary"):
+                cm.set_primary([screen_id])
+            if "number" in body:
+                cm.devices.set_screen_number(screen_id, body["number"])
+            return cm.devices.describe()
+        except KeyError as e:
+            raise HTTPException(status_code=404, detail=str(e))
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        except ProfileError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+
+    @app.put("/api/devices/audio/{output_id:path}")
+    def audio_role(output_id: str, body: dict):
+        """{"role": "speakers" | "headphones" | null}, whoever had it takes this one's old role;
+        {"default": true}: play through it now."""
+        try:
+            if body.get("default"):
+                cm.devices.use_output(output_id)
+            if "role" in body:
+                cm.devices.set_audio_role(output_id, body["role"])
+            return cm.devices.describe()
+        except KeyError as e:
+            raise HTTPException(status_code=404, detail=str(e))
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+
+    @app.get("/api/services/{name}/log", response_class=PlainTextResponse)
+    def service_log(name: str):
+        """Everything its last install said."""
+        try:
+            return cm.services.install_log(name)
+        except KeyError as e:
+            raise HTTPException(status_code=404, detail=str(e))
 
     @app.post("/api/services/{name}/restart")
     async def service_restart(name: str):

@@ -8,6 +8,7 @@ different here.
 from __future__ import annotations
 
 import logging
+import math
 import re
 import subprocess
 import threading
@@ -22,6 +23,26 @@ PLASMA_OSD = ("VolumeOsd", "MuteOsd")
 
 def _pactl(*args: str) -> str:
     return subprocess.run(["pactl", *args], capture_output=True, text=True, timeout=5, check=True).stdout
+
+
+def short_name(props: dict, description: str) -> str:
+    """A name a person would give it: the card as it is sold, and the output's kind
+    ("SB Audigy Fx Digital"), not ALSA's chip list ("CA0132 Sound Core3D [Sound Blaster
+    Recon3D / ...] (SB1570 SB Audigy Fx) Digital Stereo (IEC958)")."""
+    if props.get("device.bus") == "bluetooth":
+        return props.get("device.description") or description      # its own name: "Soundcore Life Q30"
+    product = props.get("device.product.name") or props.get("device.description") or ""
+    if not product:
+        return description
+    m = re.search(r"\(([^()]*)\)\s*$", product)            # the board's own name, when ALSA adds it
+    card = m.group(1) if m else re.sub(r"\s*\[[^\]]*\]", "", product)
+    words = card.split()
+    if len(words) > 1 and re.fullmatch(r"[A-Z]*\d+[A-Z\d-]*", words[0]):   # a part number first: SB1570
+        words = words[1:]
+    card = re.sub(r"\s*(HD )?Audio Controller$", "", " ".join(words)).strip() or product
+    kind = props.get("device.profile.description", "")
+    kind = re.sub(r"\s*\(IEC958\)|\s*Stereo|\s*Surround \d\.\d", "", kind).strip()
+    return f"{card} {kind}".strip() if kind and kind.casefold() not in card.casefold() else card
 
 
 def _plasma(key: str, value: str | None = None) -> str:
@@ -52,6 +73,11 @@ class KdeVolume:
     def set_level(self, level: float) -> None:
         _pactl("set-sink-volume", SINK, f"{round(level * 100)}%")
 
+    def decibels_at(self, level: float) -> float:
+        # PipeWire's own volume is cubic: what it takes off is 60 log10(level) dB, as measured
+        # on its output (tests/test_more_services.py)
+        return 60 * math.log10(level) if level > 0 else float("-inf")
+
     def muted(self) -> bool:
         return "yes" in _pactl("get-sink-mute", SINK)
 
@@ -68,9 +94,11 @@ class KdeVolume:
             name = re.search(r"^\s*Name: (.*)$", block, re.M)
             if not name:
                 continue
+            props = dict(re.findall(r'^\s*([\w.]+) = "(.*)"$', block, re.M))
             desc = re.search(r"^\s*Description: (.*)$", block, re.M)
             sid = name.group(1).strip()
-            out.append({"id": sid, "name": desc.group(1).strip() if desc else sid, "default": sid == default})
+            out.append({"id": sid, "name": short_name(props, desc.group(1).strip() if desc else sid),
+                        "default": sid == default})
         return out
 
     def set_output(self, output_id: str) -> None:

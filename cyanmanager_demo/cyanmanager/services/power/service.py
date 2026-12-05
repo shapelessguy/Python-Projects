@@ -1,0 +1,292 @@
+"""Start&Shutdown: the old CyanManager's start and end of the day.
+
+- At start: the screens and the desk lights on (TURN_ON_MONITORS), and, if set, the
+  profile's start-up applications started and put in place (STARTUP).
+- While running, every 2 s: the pointer moving (or a key, the page, the phone: any action)
+  is someone at the PC. Within the shutdown window ("Shutdown from".."Shutdown to") and
+  with "Shutdown" on, nobody for "Inactivity to Shutdown" shuts the PC down, in a minute
+  that any movement cancels. Outside it, "Mouse Jiggle" nudges the pointer after a minute
+  of nobody, so the PC does not lock or sleep.
+- When the session ends: the desk lights off and Screen 1 primary again (core/devices.py
+  service's); the lights on again if the end is called off.
+
+The pointer, the screens' power, the shutdown and the session's end are the platform's
+("Power" backend); the lights are the CyanHouse and PC devices services', reached by their
+actions, so this works, with less, without them.
+"""
+from __future__ import annotations
+
+import logging
+import threading
+import time
+from datetime import datetime, time as dtime
+from typing import TYPE_CHECKING
+
+from cyanmanager.core.actions import Action, Param
+from ..base import BaseService
+
+if TYPE_CHECKING:
+    from ..ports import InputBackend
+    from .port import PowerBackend
+
+NAME = "Start&Shutdown"
+log = logging.getLogger(__name__)
+COUNTDOWN = 60          # seconds between announcing the shutdown and doing it
+JIGGLE_AFTER = 60       # seconds of nobody before the pointer is nudged
+SESSION_END_TIMEOUT = 3  # the OS gives an application only a few seconds at the session's end
+
+
+def _hm(text: str) -> dtime:
+    h, m = (int(x) for x in text.split(":"))
+    return dtime(h, m)
+
+
+def in_window(now: dtime, start: dtime, end: dtime) -> bool:
+    """start..end, across midnight if end is before start."""
+    return start <= now <= end if start <= end else (now >= start or now <= end)
+
+
+class PowerService(BaseService):
+    name = NAME
+    description = "Screens and lights on at start; off when the session ends; shutdown when nobody is there."
+    default_enabled = True
+    loop_every = 2.0
+    settings = (
+        Param("Mouse Jiggle", "boolean", "nudge the pointer when nobody is there, outside the shutdown window",
+              default=False),
+        Param("Shutdown", "boolean", "shut down when nobody is there, within the window", default=False),
+        Param("Inactivity to Shutdown", "time", "how long nobody, before shutting down (hh:mm)", default="02:00"),
+        Param("Shutdown from", "time", "the window's start", default="02:00"),
+        Param("Shutdown to", "time", "the window's end", default="08:00"),
+        Param("Screens off", "string", "which screens SHUTDOWN_MONITORS turns off, by their number in "
+              "Devices (1, 2...); empty: all of them", default="1, 2"),
+        Param("Startup apps", "boolean", "start the profile's start-up applications when CyanManager starts",
+              default=False),
+    )
+
+    def __init__(self, cm, backend: "PowerBackend | None", input: "InputBackend | None" = None):
+        super().__init__(cm)
+        self.backend = backend
+        self.input = input
+        self._last_pos: tuple[int, int] | None = None
+        self._since = time.time()          # nobody since (within the window)
+        self._started_apps = False
+        self.shutdown_at: float | None = None
+        self._dark = False                 # the screens and lights turned off by us, not back on yet
+        self._lit: bool | None = None      # the lights, as we last left them (None: not known)
+
+    @property
+    def available(self) -> str | None:
+        return None if self.backend is not None else "no power control on this platform yet"
+
+    # ------------------------------------------------------------ lifecycle
+
+    def on_start(self) -> None:
+        self._last_pos, self._since = self.backend.cursor(), time.time()
+        try:
+            self.backend.watch_session_end(self._session_ending, self._session_kept)
+        except Exception:
+            log.exception("Start&Shutdown: cannot follow the session's end")
+        threading.Thread(target=self._at_start, name="startup", daemon=True).start()
+
+    def on_stop(self) -> None:
+        if self.shutdown_at is not None:
+            self._cancel()
+        try:
+            self.backend.unwatch_session_end()
+        except Exception:
+            log.exception("Start&Shutdown: unwatch failed")
+
+    def _at_start(self) -> None:
+        # not "rgb": a toggle, and at start nobody knows whether the ceiling light is on
+        self._lights_on(screens=True, top_toggle=False)
+        if self.setting("Startup apps") and not self._started_apps:
+            self._started_apps = True
+            self.startup()
+
+    # ------------------------------------------------------------ the day
+
+    # The old CyanManager's order (turn_on_monitors, shutdown_monitors), tried at length with
+    # these lights. Each room command is sent here and now, not queued: queued behind a slow
+    # one, TOP_HEART and TOP_RGB went out back to back, and the ceiling light missed the
+    # second; the second between them has to be a second at the light.
+
+    def _room(self, topic: str, command: str) -> None:
+        try:
+            self.cm.services.get("CyanHouse").send(topic, command, wait=True, timeout=2)
+        except Exception as e:
+            log.info("%s %s: %s", topic, command, e)
+
+    def _screens(self) -> list[dict] | None:
+        """The screens set in "Screens off" (their numbers in Devices); None: all of them."""
+        want = {int(n) for n in str(self.setting("Screens off") or "").replace(",", " ").split() if n.isdigit()}
+        if not want:
+            return None
+        return [{"connector": s["connector"], "name": s["name"]} for s in self.cm.devices.screens()
+                if s["connected"] and s["number"] in want and s["connector"]]
+
+    def monitors_on(self) -> None:
+        if self._lit:              # already on (they followed the screens): "rgb" would turn the top off
+            self._dark = False
+            self.backend.monitors(True, self._screens())
+            return
+        self._lights_on(screens=True)
+
+    def _lights_on(self, screens: bool, top_toggle: bool = True) -> None:
+        # The ceiling light is switched off by "rgb" (a toggle, after "heart" in monitors_off):
+        # "heart" alone does not bring it back, "rgb" does; "heart" a second after, as there.
+        self._dark, self._lit = False, True
+        act = self.cm.services.try_action
+        if top_toggle:
+            self._room("top", "rgb")
+        lit = time.monotonic()
+        self._room("strips", "on")
+        act("TURN_ON_MOTHERBOARD")
+        time.sleep(0.1)
+        act("TURN_ON_MOUSEPAD")
+        if screens:
+            self.backend.monitors(True, self._screens())
+        if top_toggle:
+            time.sleep(max(0.0, lit + 1 - time.monotonic()))
+        self._room("top", "heart")
+
+    def _watch_wake(self) -> None:
+        """The screens off, a key or the mouse wakes them -- and the OS keeps that key: on KDE the
+        press that wakes the screens never reaches the hotkeys. So the lights follow the screens:
+        on again as soon as the screens are."""
+        seen_off = False           # just after "off" they may still say on: a wake is on after off
+        while self._dark and self._running:
+            if self.sleep(0.5):
+                return
+            on = self.backend.monitors_on()
+            seen_off = seen_off or on is False
+            if self._dark and seen_off and on:
+                log.warning("Start&Shutdown: the screens woke up, lights on")
+                self._lights_on(screens=False)
+                return
+
+    def monitors_off(self) -> None:
+        self._lit = False
+        act = self.cm.services.try_action
+        act("TURN_OFF_MOUSEPAD")
+        act("TURN_OFF_MOTHERBOARD")
+        self._room("strips", "off")
+        self.backend.monitors(False, self._screens())
+        self._room("top", "heart")
+        time.sleep(1)
+        self._room("top", "rgb")
+        act("TURN_OFF_MOUSEPAD")
+        # every screen in standby: the key that wakes them never reaches the hotkeys (KDE keeps
+        # it), so the lights follow the screens. Some screens: off by themselves, the key goes through.
+        if self._screens() is None and self.backend.monitors_on() is not None:
+            self._dark = True
+            threading.Thread(target=self._watch_wake, name="screens wake", daemon=True).start()
+
+    def startup(self) -> list[str]:
+        """Start the profile's start-up applications that are not running (each is put in
+        place when its window shows)."""
+        started = []
+        for app in self.cm.store.list_apps():
+            if not app.startup:
+                continue
+            try:
+                self.cm.start_app(app.name)
+                started.append(app.name)
+            except Exception as e:
+                log.info("startup %s: %s", app.name, e)
+        return started
+
+    # ------------------------------------------------------------ nobody there
+
+    def _moved(self) -> bool:
+        pos = self.backend.cursor()
+        if pos is not None and pos != self._last_pos:
+            self._last_pos = pos
+            return True
+        return False
+
+    def tick(self) -> None:
+        now = time.time()
+        s = self.cm.services.settings(self.name)
+        window = in_window(datetime.now().time(), _hm(s["Shutdown from"]), _hm(s["Shutdown to"]))
+        if self._moved():
+            self.cm.services.touch()
+            self._since = now
+        elif not window:
+            self._since = now
+            if s["Mouse Jiggle"] and not self._dark and self.input is not None and now - self.cm.services.last_interaction > JIGGLE_AFTER:
+                self.input.move(1, 0)
+                self.input.move(-1, 0)
+        else:
+            self._since = max(self._since, self.cm.services.last_interaction)
+        h, m = (int(x) for x in s["Inactivity to Shutdown"].split(":"))
+        if s["Shutdown"] and window and now - self._since > 3600 * h + 60 * m:
+            self._shutdown()
+            self._since = time.time()
+
+    def _shutdown(self) -> None:
+        log.warning("Start&Shutdown: nobody for long, shutting down in %s s", COUNTDOWN)
+        started = time.time()
+        self.backend.schedule_shutdown(COUNTDOWN)
+        self.shutdown_at = started + COUNTDOWN
+        while time.time() - started < COUNTDOWN - 1:
+            if self.sleep(1):
+                return                       # on_stop cancels it
+            if self._moved() or self.cm.services.last_interaction > started:
+                self._cancel()
+                return
+
+    def _cancel(self) -> None:
+        self.shutdown_at = None
+        try:
+            self.backend.cancel_shutdown()
+            log.warning("Start&Shutdown: shutdown cancelled")
+        except Exception:
+            log.exception("Start&Shutdown: cancel failed")
+
+    # ------------------------------------------------------------ the session's end
+
+    def _all(self, jobs) -> None:
+        """Each job on its own thread, all within SESSION_END_TIMEOUT (a dead CyanHouse must
+        not hold the session's end)."""
+        threads = [threading.Thread(target=j, daemon=True) for j in jobs]
+        for t in threads:
+            t.start()
+        end = time.monotonic() + SESSION_END_TIMEOUT
+        for t in threads:
+            t.join(max(0.0, end - time.monotonic()))
+
+    def _strips(self, command: str) -> None:
+        try:
+            house = self.cm.services.get("CyanHouse")
+            house.send("strips", command, wait=True, timeout=2)
+        except Exception as e:
+            log.info("strips %s: %s", command, e)
+
+    def _pc_lights(self, on: bool) -> None:
+        try:
+            self.cm.services.get("PC devices").lights(on)
+        except Exception as e:
+            log.info("PC lights: %s", e)
+
+    def _primary_back(self) -> None:
+        self.cm.services.try_action("PRIMARY_SCREEN_1")
+
+    def _session_ending(self) -> None:
+        log.warning("Session ending: lights off")
+        self._all([lambda: self._pc_lights(False), lambda: self._strips("off"), self._primary_back])
+
+    def _session_kept(self) -> None:
+        log.warning("Session end called off: lights on")
+        self._all([lambda: self._pc_lights(True), lambda: self._strips("on")])
+
+    # ------------------------------------------------------------ actions
+
+    def actions(self) -> list[Action]:
+        if self.backend is None:
+            return []
+        return [
+            Action("TURN_ON_MONITORS", "Turn on all monitors, with the desk lights.", lambda cm, a: self.monitors_on()),
+            Action("SHUTDOWN_MONITORS", "Turn off all monitors, with the desk lights.", lambda cm, a: self.monitors_off()),
+            Action("STARTUP", "Start the start-up applications that are not running.", lambda cm, a: self.startup()),
+        ]

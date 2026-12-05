@@ -16,13 +16,47 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class Param:
+    """An action's argument, or a service's setting (then `default` is its value until set)."""
     name: str
-    type: str = "string"          # "string", "integer" or "number"
+    type: str = "string"          # "string", "integer", "number", "boolean" or "time" (HH:MM)
     description: str = ""
     required: bool = True
+    default: Any = None
+    choices: tuple = ()           # the values it may take, if only some
+
+    def convert(self, v: Any) -> Any:
+        """v as this parameter's type; ValueError if it cannot be."""
+        try:
+            if self.type == "integer":
+                v = int(v)
+            elif self.type == "number":
+                v = float(v)
+            elif self.type == "boolean":
+                v = v if isinstance(v, bool) else str(v).strip().casefold() in ("1", "true", "yes", "on")
+            elif self.type == "time":
+                h, m = str(v).strip().split(":")
+                if not (0 <= int(h) < 24 and 0 <= int(m) < 60):
+                    raise ValueError
+                v = f"{int(h):02d}:{int(m):02d}"
+            else:
+                v = str(v)
+        except (TypeError, ValueError):
+            raise ValueError(f"{self.name} must be a {self.type}")
+        if self.choices and v not in self.choices:
+            raise ValueError(f"{self.name} must be one of {', '.join(map(str, self.choices))}")
+        return v
 
     def to_dict(self) -> dict:
-        return {"name": self.name, "type": self.type, "description": self.description, "required": self.required}
+        return {"name": self.name, "type": self.type, "description": self.description, "required": self.required,
+                "default": self.default, "choices": list(self.choices)}
+
+    def schema(self) -> dict:
+        """As JSON Schema (a language model's tool parameters)."""
+        t = {"integer": "integer", "number": "number", "boolean": "boolean"}.get(self.type, "string")
+        out = {"type": t, "description": self.description}
+        if self.choices:
+            out["enum"] = list(self.choices)
+        return out
 
 
 @dataclass(frozen=True)
@@ -42,13 +76,20 @@ class Action:
                     raise ValueError(f"{self.name} needs {p.name}")
                 continue
             try:
-                out[p.name] = (int(v) if p.type == "integer" else float(v) if p.type == "number" else str(v))
-            except (TypeError, ValueError):
-                raise ValueError(f"{self.name}: {p.name} must be a {p.type}")
+                out[p.name] = p.convert(v)
+            except ValueError as e:
+                raise ValueError(f"{self.name}: {e}")
         return out
 
     def to_dict(self) -> dict:
         return {"name": self.name, "description": self.description, "params": [p.to_dict() for p in self.params]}
+
+    def tool(self) -> dict:
+        """As an OpenAI-style function tool, for a language model to call."""
+        return {"type": "function", "function": {
+            "name": self.name, "description": self.description,
+            "parameters": {"type": "object", "properties": {p.name: p.schema() for p in self.params},
+                           "required": [p.name for p in self.params if p.required]}}}
 
 
 def default_actions() -> dict[str, Action]:

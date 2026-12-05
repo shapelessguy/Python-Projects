@@ -1,0 +1,495 @@
+"""The services brought over from the old CyanManager, on the fake platform."""
+import asyncio
+import base64
+import hashlib
+import time
+import subprocess
+import shutil
+import re
+import os
+import math
+
+import pytest
+from fastapi.testclient import TestClient
+
+from cyanmanager.api.server import create_app
+from cyanmanager.platform.windows.legacy import upgrade_threads
+from cyanmanager.services.power.service import in_window
+from cyanmanager.services.rgb.service import parse_color
+from cyanmanager.platform.common.keynames import split_chord
+
+
+def wait_for(cond, timeout=3.0):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if cond():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+def test_every_service_is_registered(cm):
+    names = {s.name for s in cm.services.all()}
+    assert "Devices" not in names              # the core's: cm.devices
+    assert {"Volume", "CyanHouse", "PC devices", "Desk", "Start&Shutdown", "Audio Stream", "STT",
+            "Docling", "Clef-flash", "Cyan Launcher", "API Server", "Hotkeys", "Timer"} <= names
+
+
+def test_settings_have_defaults_and_are_checked(cm):
+    s = cm.services.settings("Start&Shutdown")
+    assert s["Shutdown from"] == "02:00" and s["Shutdown"] is False
+    cm.services.set_settings("Start&Shutdown", {"Shutdown from": "1:5", "Shutdown": "true"})
+    s = cm.services.settings("Start&Shutdown")
+    assert s["Shutdown from"] == "01:05" and s["Shutdown"] is True
+    with pytest.raises(ValueError):
+        cm.services.set_settings("Start&Shutdown", {"Shutdown from": "25:00"})
+    with pytest.raises(ValueError):
+        cm.services.set_settings("Clef-flash", {"Quantization": "Q2"})
+    with pytest.raises(ValueError):
+        cm.services.set_settings("Start&Shutdown", {"nope": 1})
+    c = TestClient(create_app(cm))
+    rows = c.put("/api/services/Start&Shutdown/settings", json={"Shutdown": False}).json()
+    power = next(r for r in rows if r["name"] == "Start&Shutdown")
+    assert {x["name"]: x["value"] for x in power["settings"]}["Shutdown"] is False
+    assert c.put("/api/services/Start&Shutdown/settings", json={"x": 1}).status_code == 400
+
+
+def test_old_threads_become_services():
+    out = upgrade_threads({"STT service": {"enabled": False, "parameters": {"Model": "m"}},
+                           "Hotkeys": {"enabled": True, "parameters": {}},
+                           "Devices": {"enabled": True, "parameters": {"Speakers": "SPDIF-Out"}}},
+                          {"Hotkeys": {"enabled": False}})
+    assert out == {"STT": {"enabled": False, "settings": {"Model": "m"}}, "Hotkeys": {"enabled": False},
+                   "Devices": {"enabled": True, "settings": {"Speakers": "SPDIF-Out"}}}
+
+
+def test_devices_numbers_and_roles(cm):
+    c = TestClient(create_app(cm))
+    dev = c.get("/api/devices").json()
+    a, b = [s["id"] for s in dev["screens"]]
+    assert {o["name"] for o in dev["audio"]} == {"SPDIF-Out", "Soundcore Life Q30"}
+    c.put(f"/api/devices/screens/{a}", json={"number": 1})
+    dev = c.put(f"/api/devices/screens/{b}", json={"number": 1}).json()        # b takes 1, a gets b's none
+    assert {s["id"]: s["number"] for s in dev["screens"]} == {a: None, b: 1}
+    c.put(f"/api/devices/screens/{a}", json={"number": 2})
+    cm.services.run_action("PRIMARY_SCREEN_2")
+    assert [d.id for d in cm.displays() if d.primary] == [a]
+    cm.services.run_action("PRIMARY_SCREEN_1")
+    assert [d.id for d in cm.displays() if d.primary] == [b]
+    assert c.put(f"/api/devices/screens/{a}", json={"number": 0}).status_code == 400
+    assert c.put("/api/devices/screens/nope", json={"number": 1}).status_code == 404
+
+    c.put("/api/devices/audio/spdif", json={"role": "speakers"})
+    c.put("/api/devices/audio/bt", json={"role": "headphones"})
+    assert cm.devices.output_role() == "speakers"
+    cm.services.run_action("HEADPHONES")
+    assert cm.devices.output_role() == "headphones"
+    dev = c.put("/api/devices/audio/spdif", json={"role": "headphones"}).json()   # swapped
+    assert {o["id"]: o["role"] for o in dev["audio"]} == {"spdif": "headphones", "bt": "speakers"}
+    assert c.put("/api/devices/audio/bt", json={"role": "tv"}).status_code == 400
+
+
+def test_devices_remember_what_is_not_connected(cm):
+    cm.devices.set_audio_role("bt", "headphones")
+    del cm.platform.audio._outputs["bt"]
+    gone = next(o for o in cm.devices.audio() if o["id"] == "bt")
+    assert gone == {"id": "bt", "name": "Soundcore Life Q30", "default": False, "connected": False,
+                    "role": "headphones"}
+    with pytest.raises(ValueError):
+        cm.services.run_action("HEADPHONES")
+
+
+def test_devices_take_over_the_old_devices_settings(cm):
+    a = cm.displays()[1]
+    cm.store.set_service("Devices", enabled=True, settings={"Speakers": "spdif", "Screen 1": a.connector})
+    assert {o["id"]: o["role"] for o in cm.devices.audio()}["spdif"] == "speakers"
+    assert {s["id"]: s["number"] for s in cm.devices.screens()}[a.id] == 1
+    assert cm.store.section("devices")["audio"]["spdif"]["role"] == "speakers"
+    assert "Devices" not in cm.store.get_services()
+
+
+def test_cyanhouse_queues_commands(cm, monkeypatch):
+    (cm.platform.config_dir / ".env").write_text("CYANHOUSE_URL=http://house/\nINSTANCE_ID=pc\nINSTANCE_TOKEN=t\n")
+    sent = []
+
+    class R:
+        status_code = 200
+
+        def raise_for_status(self):
+            pass
+    monkeypatch.setattr("cyanmanager.services.cyanhouse.service.requests.post",
+                        lambda url, json, auth, timeout: sent.append((url, json, auth)) or R())
+    house = cm.services.get("CyanHouse")
+    assert house.available is None
+    house.start()
+    try:
+        cm.services.run_action("TOP_HEART")
+        cm.services.run_action("CYANHOUSE", {"topic": "strips", "command": "cyan"})
+        assert wait_for(lambda: len(sent) == 2)
+        assert sent[0] == ("http://house/api/controls/room/top", {"command": "heart"}, ("pc", "t"))
+        assert sent[1][1] == {"command": "cyan"}
+    finally:
+        house.stop()
+
+
+def test_screens_off_as_the_old_cyanmanager(cm, monkeypatch):
+    """The old order; the second between the ceiling light's two commands is a second at the
+    light (each command sent when its turn comes, not queued behind the others); and the lights
+    follow the screens when a key wakes them (the OS keeps that key: no hotkey runs)."""
+    (cm.platform.config_dir / ".env").write_text("CYANHOUSE_URL=http://house/\nINSTANCE_ID=pc\nINSTANCE_TOKEN=t\n")
+    import time as _t
+    steps = []
+
+    class R:
+        status_code = 200
+
+        def raise_for_status(self):
+            pass
+
+    def post(url, json, auth, timeout):
+        _t.sleep(0.3)                                    # a slow CyanHouse
+        steps.append((url.rsplit("/", 1)[1] + " " + json["command"], _t.monotonic()))
+        return R()
+    monkeypatch.setattr("cyanmanager.services.cyanhouse.service.requests.post", post)
+    power = cm.services.get("Start&Shutdown")
+    cm.services.set_settings("Start&Shutdown", {"Screens off": ""})   # every screen: KWin's standby
+    screens = power.backend.monitors
+    monkeypatch.setattr(power.backend, "monitors",
+                        lambda on, c=None: (steps.append((f"screens {on}", _t.monotonic())), screens(on, c)))
+    house = cm.services.get("CyanHouse")
+    house.start()
+    power._running = True                                # (as when the service runs)
+    try:
+        power.monitors_off()
+        assert [n for n, _ in steps] == ["strips off", "screens False", "top heart", "top rgb"]
+        at = dict(steps)
+        assert at["top rgb"] - at["top heart"] >= 1.0 + 0.3 - 0.05
+
+        steps.clear()
+        _t.sleep(0.8)                                    # off for a while (the watcher sees it off)
+        power.backend.screens_on = True                  # a key wakes the screens
+        assert wait_for(lambda: [n for n, _ in steps] == ["top rgb", "strips on", "top heart"], 5), steps
+        at = dict(steps)
+        assert at["top heart"] - at["top rgb"] >= 1.0 + 0.3 - 0.05
+        steps.clear()
+        power.monitors_on()                              # pressed anyway: the top is not toggled off
+        assert [n for n, _ in steps] == ["screens True"]
+
+        power.monitors_off()
+        power._dark = False                              # (no wake this time)
+        steps.clear()
+        power.monitors_on()                              # by the key: lights, the screens, the top's heart
+        assert [n for n, _ in steps] == ["top rgb", "strips on", "screens True", "top heart"]
+    finally:
+        power._running = False
+        house.stop()
+
+
+def test_screens_off_only_those_numbered(cm):
+    power = cm.services.get("Start&Shutdown")
+    a, b = cm.displays()[:2]
+    cm.devices.set_screen_number(b.id, 1)
+    cm.services.set_settings("Start&Shutdown", {"Screens off": "1"})
+    power.monitors_off()
+    power._dark = False
+    assert power.backend.screens_switched == [b.connector]
+    cm.services.set_settings("Start&Shutdown", {"Screens off": "7"})
+    power.monitors_off()
+    assert power.backend.screens_switched == []         # no screen 7: none, never every screen
+    cm.services.set_settings("Start&Shutdown", {"Screens off": ""})
+    power.monitors_off()
+    power._dark = False
+    assert power.backend.screens_switched is None       # empty: every screen
+
+
+def test_desk_keys_sounds_and_voices(cm):
+    keys, sound = cm.platform.backends["Input"], cm.platform.backends["Sound"]
+    cm.services.run_action("PLAY_PAUSE")
+    cm.services.run_action("WIN_SNAPSHOT")
+    cm.services.run_action("RING_ALARM")
+    cm.services.run_action("SPECIAL")
+    assert keys.done == [("press", "play/pause"), ("screenshot", True)]
+    assert sound.played[0][0] == "wav" and sound.played[1] == "shocking.mp3"
+    v = cm.platform.config_dir / "voices" / "Emi"
+    v.mkdir(parents=True)
+    for n in ("a.m4a", "b.m4a"):
+        (v / n).write_bytes(b"")
+    desk = cm.services.get("Desk")
+    assert desk.voices() == ["Emi"]
+    first, second = desk.play_voice("Emi"), desk.play_voice("Emi")
+    assert first != second                       # not the same clip twice in a row
+    with pytest.raises(KeyError):
+        desk.play_voice("nobody")
+
+
+def test_shutdown_window_and_nobody_there(cm):
+    from datetime import time as t
+    assert in_window(t(3, 0), t(2, 0), t(8, 0)) and not in_window(t(9, 0), t(2, 0), t(8, 0))
+    assert in_window(t(23, 30), t(23, 0), t(1, 0)) and in_window(t(0, 30), t(23, 0), t(1, 0))
+    power = cm.services.get("Start&Shutdown")
+    backend = cm.platform.backends["Start&Shutdown"]
+    cm.services.set_settings("Start&Shutdown", {"Shutdown": True, "Inactivity to Shutdown": "00:00",
+                                                "Shutdown from": "00:00", "Shutdown to": "23:59"})
+    power.COUNTDOWN = 3
+    power._last_pos = backend.pos
+    power._since = time.time() - 5
+    cm.services.last_interaction = time.time() - 5
+
+    def move_soon():
+        time.sleep(1.2)
+        backend.pos = (5, 5)
+    import threading
+    threading.Thread(target=move_soon, daemon=True).start()
+    import cyanmanager.services.power.service as ps
+    old = ps.COUNTDOWN
+    ps.COUNTDOWN = 3
+    try:
+        power.tick()               # nobody: the shutdown is announced, then the pointer moves
+    finally:
+        ps.COUNTDOWN = old
+    assert backend.shutdown is None and power.shutdown_at is None
+
+
+def test_monitors_with_the_lights(cm):
+    cm.services.run_action("SHUTDOWN_MONITORS")
+    assert cm.platform.backends["Start&Shutdown"].screens_on is False
+    cm.services.run_action("TURN_ON_MONITORS")
+    assert cm.platform.backends["Start&Shutdown"].screens_on is True
+
+
+def test_audio_stream_reaches_a_listener(cm):
+    stream = cm.services.get("Audio Stream")
+    stream.start()
+
+    async def listen():
+        listener = stream.listen(asyncio.get_running_loop())
+        got = [await asyncio.wait_for(listener.queue.get(), 3) for _ in range(3)]
+        stream.stop_listening(listener)
+        return got
+    try:
+        got = asyncio.run(listen())
+    finally:
+        stream.stop()
+    assert got[0]["type"] == "format" and got[0]["rate"] == 48000
+    assert isinstance(got[1], bytes) and len(got[1]) == 3840
+
+
+def _client(cm, controls=True):
+    from cyanmanager.services.api_server.app import create_app as api_app
+    from cyanmanager.services.api_server.auth import Users
+    svc = cm.services.get("API Server")
+    users = Users(lambda: "", lambda: ("", ""))
+    users._users = {"me": {"token_sha256": hashlib.sha256(b"tok").hexdigest(), "controls": controls}}
+    c = TestClient(api_app(svc, users))
+    return c, {"Authorization": "Basic " + base64.b64encode(b"me:tok").decode()}
+
+
+def test_api_server_routes(cm):
+    c, auth = _client(cm)
+    assert c.get("/info").status_code == 401
+    info = c.get("/info", headers=auth).json()
+    assert info["volume"] == 0.2 and info["device"] == "SPDIF-Out"
+    assert "TOP_HEART" in c.get("/functions", headers=auth).json()
+    r = c.post("/functions/SET_VOLUME/run", headers=auth, json={"slide_value": 0.5}).json()
+    assert r["status"] == "ok" and r["info"]["volume"] == 0.5
+    assert c.post("/functions/NOPE/run", headers=auth).status_code == 404
+    with c.websocket_connect("/ws", headers=auth) as ws:
+        ws.send_text('{"t": "move", "dx": 3, "dy": -2}')
+        ws.send_text('{"t": "text", "insert": "hi", "delete": 1}')
+        ws.send_text('{"t": "click"}')
+    keys = cm.platform.backends["Input"]
+    assert wait_for(lambda: len(keys.done) == 4)
+    assert keys.done == [("move", 3, -2), ("press", "backspace"), ("type", "hi"), ("click", "left")]
+
+
+def test_api_server_needs_the_controls_panel(cm):
+    c, auth = _client(cm, controls=False)
+    assert c.get("/info", headers=auth).status_code == 401
+    assert c.get("/docling/status/x", headers=auth).status_code == 404     # any user may
+
+
+def test_small_parsers():
+    assert parse_color("#00b4ff") == (0, 180, 255) == parse_color("0,180,255")
+    assert split_chord("ctrl+shift+t") == ["ctrl", "shift", "t"] and split_chord("+") == ["+"]
+
+
+def test_a_service_lists_and_installs_its_missing_packages(cm, tmp_path, monkeypatch):
+    from cyanmanager.core import deps
+    req = tmp_path / "requirements.txt"
+    req.write_text("# comment\n--extra-index-url https://x\nfastapi\nno-such-package-xyz\n"
+                   'other-os-only; sys_platform == "nonexistent"\n')
+    assert deps.missing(req) == ["no-such-package-xyz"]
+    docling = cm.services.get("Docling")
+    monkeypatch.setattr(type(docling), "requirements", property(lambda self: req))
+    row = next(r for r in cm.services.describe() if r["name"] == "Docling")
+    assert row["missing"] == ["no-such-package-xyz"] and not row["available"]
+    assert row["why"] == "not installed: no-such-package-xyz"
+    done = []
+    object.__setattr__(cm.platform, "install_packages", lambda path: done.append(path) or (True, ""))
+    c = TestClient(create_app(cm))
+    assert c.post("/api/services/Docling/install").status_code == 200
+    assert wait_for(lambda: done == [req] and not cm.services._installing)
+    assert c.post("/api/services/nope/install").status_code == 404
+
+
+def test_a_service_runs_its_own_install_script(cm, tmp_path):
+    rgb = cm.services.get("PC devices")
+    (tmp_path / "install.sh").write_text("echo hi\n")
+    ran = []
+    object.__setattr__(cm.platform, "install_script", "install.sh")
+    object.__setattr__(cm.platform, "run_script", lambda path, env=None: ran.append(path) or (True, ""))
+    import unittest.mock as m
+    with m.patch.object(type(rgb), "folder", property(lambda self: tmp_path)), \
+         m.patch.object(type(rgb), "available", property(lambda self: "OpenRGB is not installed")):
+        row = next(r for r in cm.services.describe() if r["name"] == "PC devices")
+        assert row["installable"] and not row["available"]
+        cm.services.install("PC devices")
+        assert wait_for(lambda: ran == [tmp_path / "install.sh"] and not cm.services._installing)
+    object.__setattr__(cm.platform, "install_script", None)
+    assert not next(r for r in cm.services.describe() if r["name"] == "PC devices")["installable"]
+
+
+def test_a_failed_install_keeps_its_log(cm, tmp_path):
+    from cyanmanager.core.deps import summary
+    said = "Collecting x\n  error: subprocess-exited-with-error\nERROR: Failed to build 'x'\n[notice] new pip"
+    assert summary(said) == "ERROR: Failed to build 'x'"
+    rgb = cm.services.get("PC devices")
+    (tmp_path / "install.sh").write_text("")
+    object.__setattr__(cm.platform, "install_script", "install.sh")
+    object.__setattr__(cm.platform, "run_script", lambda path, env=None: (False, said))
+    import unittest.mock as m
+    with m.patch.object(type(rgb), "folder", property(lambda self: tmp_path)), \
+         m.patch.object(type(rgb), "available", property(lambda self: "no OpenRGB")):
+        cm.services.install("PC devices")
+        assert wait_for(lambda: not cm.services._installing and cm.services.install_log("PC devices"))
+        row = next(r for r in cm.services.describe() if r["name"] == "PC devices")
+    assert row["error"] == "install failed: ERROR: Failed to build 'x'" and row["log"]
+    c = TestClient(create_app(cm))
+    assert "subprocess-exited-with-error" in c.get("/api/services/PC devices/log").text
+
+
+def test_a_service_is_starting_until_it_has_loaded(cm):
+    import threading
+    from cyanmanager.services.base import BaseService
+    go = threading.Event()
+
+    class Slow(BaseService):
+        name, loads_in_background = "Slow", True
+
+        def load(self):
+            go.wait(3)
+            if self.fail:
+                raise RuntimeError("no GPU")
+
+        def on_start(self):
+            self.in_background(self.load)
+    for fail, end in ((False, "running"), (True, "failed")):
+        s = Slow(cm)
+        s.fail = fail
+        cm.services.register(s)
+        status = lambda: next(r for r in cm.services.describe() if r["name"] == "Slow")   # noqa: E731
+        assert status()["status"] == "stopped"
+        s.start()
+        assert status()["status"] == "starting"
+        go.set()
+        assert wait_for(lambda: status()["status"] == end)
+        if fail:
+            assert "no GPU" in status()["error"]
+        s.stop()
+        assert status()["status"] == "stopped"
+        go.clear()
+
+
+def test_timer_opens_and_rings_the_alarm(cm):
+    """SHOW_ALARM opens the platform's timer; when it ends, the Desk's alarm rings."""
+    from cyanmanager.services.timer import NAME as TIMER
+    timer = cm.platform.backends[TIMER]
+    cm.services.start_all()
+    try:
+        assert wait_for(lambda: cm.services.get("Timer").running)
+        cm.services.run_action("SHOW_ALARM")
+        assert timer.shown == 1
+        sound = cm.platform.backends["Sound"]
+        timer.ring()                                  # the time is up
+        assert sound.played and sound.played[-1][0] == "wav"
+    finally:
+        cm.services.stop_all()
+    assert timer.ring is None
+
+
+def test_alarm_as_loud_at_any_volume():
+    """At its full up to the turning volume; above it, lower by what the volume adds."""
+    from cyanmanager.services.desk.service import relative_volume
+    full = -26.0
+    assert relative_volume(0.15, -40.0, full) == 1.0                    # below: at its full
+    assert relative_volume(0.15, float("-inf"), full) == 1.0
+    assert relative_volume(0.15, full, full) == 1.0                     # the turning point
+    assert relative_volume(0.10, full, full) == pytest.approx(2 / 3)    # SPECIAL: as the old 0.1 / 0.15
+    for db in (0, -3, -10, -20):                                         # above: out = played + system's dB
+        assert 20 * math.log10(relative_volume(0.15, db, full)) + db == pytest.approx(full)
+
+
+def test_turning_point_by_default_as_loud_as_the_old_one():
+    """By default each OS turns where the same loudness is: the old table's point on Windows,
+    PipeWire's equivalent on Linux."""
+    from cyanmanager.platform.windows import curve
+    from cyanmanager.platform.linux_kde.volume import KdeVolume
+    from cyanmanager.services.desk.service import default_full_at
+    assert default_full_at(curve.decibels_at) == 17          # the old one: full from 16.1% down
+    assert default_full_at(KdeVolume.decibels_at.__get__(object())) == 36
+
+
+def test_desk_setting_moves_the_turning_point(cm):
+    desk, vol = cm.services.get("Desk"), cm.platform.backends["Volume"]
+    cm.services.set_settings("Desk", {"Alarm full up to": 20})
+    vol.set_level(0.20)
+    assert desk._relative(0.15) == 1.0
+    vol.set_level(0.40)                                   # 40% takes off 60 log10(2) dB more
+    assert 20 * math.log10(desk._relative(0.15)) == pytest.approx(-60 * math.log10(2))
+
+
+@pytest.mark.skipif(not shutil.which("pactl") or not shutil.which("pw-record"), reason="PipeWire only")
+def test_pipewire_takes_off_what_it_says(tmp_path):
+    """Measured on a silent output of its own (a null sink): what comes out of it at each volume is
+    what pactl's dB says, and the curve the Linux volume backend uses (to 0.25 dB)."""
+    from cyanmanager.services.desk.service import alarm_wav
+    src = tmp_path / "src.wav"
+    src.write_bytes(alarm_wav(seconds=0.5, volume=1.0))
+    sink = f"cm_test_{os.getpid()}"
+    mod = subprocess.run(["pactl", "load-module", "module-null-sink", f"sink_name={sink}"],
+                         capture_output=True, text=True, check=True).stdout.strip()
+    try:
+        out = {}
+        for level in (100, 50, 25):
+            subprocess.run(["pactl", "set-sink-volume", sink, f"{level}%"], check=True)
+            said = float(re.findall(r"(-?[\d.]+) dB", subprocess.run(
+                ["pactl", "get-sink-volume", sink], capture_output=True, text=True).stdout)[0])
+            rec = tmp_path / f"{level}.wav"
+            p = subprocess.Popen(["pw-record", "--target", sink, "-P", "{ stream.capture.sink=true }",
+                                  "--format", "s16", "--channels", "1", "--rate", "44100", str(rec)])
+            time.sleep(0.4)
+            subprocess.run(["pw-play", "--target", sink, str(src)], check=True)
+            time.sleep(0.3)
+            p.terminate()
+            p.wait()
+            out[level] = (said, _rms_db(rec))
+        from cyanmanager.platform.linux_kde.volume import KdeVolume
+        curve = KdeVolume.decibels_at.__get__(object())
+        for level in (50, 25):                 # the drop from full volume: measured, said, our curve
+            measured = out[level][1] - out[100][1]
+            assert measured == pytest.approx(out[level][0] - out[100][0], abs=0.25)
+            assert measured == pytest.approx(curve(level / 100), abs=0.25)
+    finally:
+        subprocess.run(["pactl", "unload-module", mod])
+
+
+def _rms_db(path) -> float:
+    import struct
+    import wave
+    with wave.open(str(path)) as w:
+        data = w.readframes(w.getnframes())
+    vals = struct.unpack(f"<{len(data) // 2}h", data)
+    edge = max(abs(v) for v in vals) / 10            # from its first sound to its last: not the silence around
+    loud = [i for i, v in enumerate(vals) if abs(v) > edge]
+    part = vals[loud[0]:loud[-1] + 1]
+    return 10 * math.log10(sum(v * v for v in part) / len(part) / 32768 ** 2)

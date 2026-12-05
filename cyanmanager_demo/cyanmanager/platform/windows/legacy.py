@@ -98,9 +98,35 @@ def upgrade_hotkey(entry: dict) -> dict:
     return {"keys": keys, "action": str(entry["function"]), "args": {}, "enabled": True}
 
 
+# the old CyanManager's threads -> this version's services
+OLD_SERVICES = {
+    "3RVX - Volume": "Volume", "API Server (port 10000)": "API Server", "Cyan Launcher Manager": "Cyan Launcher",
+    "PC - connected devices": "PC devices", "STT service": "STT",
+}
+
+
+def upgrade_threads(threads: dict, services: dict) -> dict:
+    """{"threads": {<old name>: {"enabled", "parameters"}}} -> "services" ({"enabled",
+    "settings"}), under this version's names; what "services" already says stays."""
+    out = dict(services or {})
+    for old, t in (threads or {}).items():
+        if not isinstance(t, dict):
+            continue
+        name = OLD_SERVICES.get(old, old)
+        if name in out:
+            continue
+        entry = {"enabled": bool(t.get("enabled", False))}
+        if t.get("parameters"):
+            entry["settings"] = dict(t["parameters"])
+        out[name] = entry
+    return out
+
+
 def upgrade_profile(data: dict) -> dict:
     """A profile file as read -> as this version keeps it (ports.Platform.upgrade_profile)."""
     data = dict(data)
+    if "threads" in data:
+        data["services"] = upgrade_threads(data.pop("threads"), data.get("services"))
     data["applications"] = {n: upgrade_app(e) for n, e in (data.get("applications") or {}).items()}
     if "hotkeys" in data:
         data["hotkeys"] = [upgrade_hotkey(h) for h in data.get("hotkeys") or []]

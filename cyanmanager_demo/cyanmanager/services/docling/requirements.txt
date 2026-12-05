@@ -1,0 +1,7 @@
+# Docling, documents to Markdown on the GPU
+docling
+
+# torch with CUDA: PyTorch's own index beside PyPI
+--extra-index-url https://download.pytorch.org/whl/cu130
+torch
+torchvision

@@ -13,6 +13,8 @@ from pathlib import Path
 
 import psutil
 
+from . import curve
+
 from . import win32
 
 log = logging.getLogger(__name__)
@@ -38,6 +40,9 @@ class WindowsVolume:
 
     def set_level(self, level: float) -> None:
         _speakers().EndpointVolume.SetMasterVolumeLevelScalar(float(level), None)
+
+    def decibels_at(self, level: float) -> float:
+        return curve.decibels_at(level)
 
     def muted(self) -> bool:
         return bool(_speakers().EndpointVolume.GetMute())

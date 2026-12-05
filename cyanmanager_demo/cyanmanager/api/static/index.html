@@ -119,6 +119,10 @@
 
   /* rows */
   .list { display: grid; gap: 8px; }
+  /* hotkeys and services: side by side, as many per row as fit (2-3 on a wide screen) */
+  #hk-list, #sv-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 560px), 1fr)); align-items: start; }
+  /* the desktops' title bar as tall in both views: the layout's has the Apply button, the live one none */
+  #deskbar > .bar { min-height: 34px; }
   .row { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center;
          background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
   .row.sel { border-color: var(--cyan); }
@@ -198,6 +202,75 @@
   #toast { position: fixed; right: 20px; top: 64px; background: var(--panel); border: 1px solid var(--line); white-space: pre-line;
            border-radius: 8px; padding: 10px 14px; opacity: 0; transition: opacity .2s; max-width: 460px; pointer-events: none; z-index: 1000; }
   #toast.show { opacity: 1; } #toast.err { border-color: var(--err); color: var(--err); }
+  /* a service: its row, its log and its settings in one box */
+  .svcard { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .svcard.dim { opacity: .55; }
+  .svcard > .row { background: none; border: none; border-radius: 0; }
+  .svset { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 12px; padding: 9px 0 10px; border-top: 1px solid var(--line);
+    font-size: 12px; color: var(--muted, #888); }
+  .svset label { display: inline-flex; align-items: center; gap: 6px; }
+  .svset input[type=text] { width: 14em; }
+  .svset input:not([type=checkbox]), .svset select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 2px 6px; color-scheme: dark; }
+  .svset.dim { opacity: .5; }
+  .dvcols { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px 24px; align-items: start; }
+  .dvcols h3 { margin: 0 0 8px; font-size: 13px; font-weight: 500; color: var(--muted); }
+  .dvcols .row { flex-wrap: nowrap; }
+  .dvcols .group { flex: none; }
+  .dvcols .row > .tag, .dvcols .row > button { flex: none; margin: 0; }
+  /* the hotkeys' keyboard (as the old CyanManager's): sizes in key units, scaled to the width */
+  .kbd-toolbar { display: flex; gap: 12px; flex-wrap: wrap; margin: 4px 0 10px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { border-radius: 999px; padding: 4px 12px; font-size: 12px; }
+  .chip span { font-size: 11px; color: var(--muted); margin-left: 6px; }
+  .chip.on span { color: var(--cyan); }
+  .kbd-card { background: linear-gradient(180deg, #171c23, #12161b); border: 1px solid var(--line); border-radius: 14px; padding: 18px; overflow-x: auto; }
+  .kbd { position: relative; width: 100%; min-width: 900px; margin: 0 auto; container-type: inline-size; }
+  .key { position: absolute; padding: .22cqw; background: none; border: none; color: inherit; }
+  .key:hover:not(:disabled) { background: none; }
+  .key.knobL .cap { border-radius: 999px 0 0 999px; border-right-width: 0; }
+  .key.knobR .cap { border-radius: 0 999px 999px 0; border-left-width: 0; }
+  .key.knobL .cap, .key.knobR .cap { background: radial-gradient(circle at 50% 40%, #3a4350, #232a33); justify-content: center; align-items: center; }
+  .key.knobC { z-index: 1; padding: 0; } .key.knobC .cap { border-radius: 50%; border-bottom-width: 1px; padding: 0; justify-content: center; align-items: center; background: #161b21; }
+  .key.knobC .key-label { font-size: .8cqw; }
+  .key.knobL .key-fn, .key.knobR .key-fn, .key.knobC .key-fn { display: none; }
+  .key .cap { display: flex; flex-direction: column; justify-content: space-between; width: 100%; height: 100%;
+    padding: .45cqw .55cqw; border-radius: .55cqw; background: #1f252e; border: 1px solid #2c3540; border-bottom-width: 3px;
+    text-align: left; overflow: hidden; transition: background .12s, border-color .12s, transform .08s; }
+  .key-label { font-size: 1.05cqw; line-height: 1.1; color: #8f9aa8; white-space: nowrap; }
+  .key-fn { font: .7cqw/1.15 ui-monospace, monospace; color: #7fe3f2; overflow: hidden; display: -webkit-box;
+    -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
+  .key-fn b { color: var(--cyan); font-weight: 600; }
+  .key:hover .cap { border-color: #46515f; }
+  .key:active .cap { transform: translateY(1px); }
+  .key.bound .cap { background: linear-gradient(180deg, rgba(46,196,214,.2), rgba(46,196,214,.09)); border-color: rgba(46,196,214,.45); }
+  .key.bound .key-label { color: var(--text); font-weight: 600; }
+  .key.bound-other .cap { border-color: rgba(46,196,214,.22); }
+  .key.bound-other .key-label { color: #b8c2cd; }
+  .key.held .cap { background: rgba(255,190,77,.1); border-color: rgba(255,190,77,.55); }
+  .key.held .key-label { color: #ffbe4d; font-weight: 600; }
+  .key.selected .cap { border-color: var(--cyan); box-shadow: 0 0 0 2px var(--cyan), 0 0 18px rgba(46,196,214,.35); }
+  .key.none .cap { opacity: .45; }
+  .hk-head { margin: 16px 0 6px; } .hk-head h3 { margin: 0; font-size: 14px; }
+  .hk-addkey { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; padding: 10px 12px;
+    border: 1px dashed var(--line); border-radius: 8px; }
+  .hk-addkey:empty { display: none; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 1px 9px 1px 8px; border-radius: 999px;
+    font-size: 11px; font-weight: 600; color: var(--muted); background: #222a35; border: 1px solid var(--line); margin-right: 8px; }
+  .pill i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .pill.running { color: #3ddc97; background: rgba(61,220,151,.1); border-color: rgba(61,220,151,.25); }
+  .pill.running i { box-shadow: 0 0 0 3px rgba(61,220,151,.18); }
+  .pill.failed, .pill.install_failed { color: #ff6b6b; background: rgba(255,107,107,.1); border-color: rgba(255,107,107,.25); }
+  .pill.starting, .pill.stopping, .pill.installing { color: #ffbe4d; background: rgba(255,190,77,.1); border-color: rgba(255,190,77,.25); }
+  .pill.starting i, .pill.stopping i, .pill.installing i { animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .25; } }
+  button.pw { display: inline-grid; place-items: center; width: 34px; height: 30px; padding: 0; margin-left: 6px; color: var(--muted); }
+  button.pw.on { color: #3ddc97; border-color: rgba(61,220,151,.45); background: rgba(61,220,151,.1); box-shadow: 0 0 10px rgba(61,220,151,.18); }
+  button.pw.on:hover:not(:disabled) { color: #6ff0b6; border-color: #3ddc97; }
+  .svlog { margin: 0 12px 10px; padding: 8px 10px; max-height: 22em; overflow: auto; background: var(--bg);
+    border: 1px solid var(--line); border-radius: 4px; font: 11px/1.45 ui-monospace, monospace; color: var(--muted);
+    white-space: pre-wrap; word-break: break-word; }
+  .svset select { max-width: 22em; }
+  .svset .gone { color: var(--muted); font-style: italic; }
 </style>
 </head>
 <body>
@@ -207,6 +280,7 @@
     <button data-view="layout">Layout</button>
     <button data-view="live">Live windows</button>
     <button data-view="hotkeys">Hotkeys</button>
+    <button data-view="devices">Devices</button>
     <button data-view="services">Services</button>
   </nav>
   <label class="sub">Profile <select id="profile"></select></label>
@@ -219,7 +293,21 @@
       <button class="big primary" id="hk-add">+ Add hotkey</button>
     </div>
     <p class="hint" id="hk-hint"></p>
+    <div class="kbd-toolbar"><div class="chips" id="hk-layers"></div></div>
+    <div class="kbd-card"><div class="kbd" id="hk-kbd"></div></div>
+    <div class="bar hk-head"><h3 class="grow" id="hk-title"></h3><span class="meta" id="hk-note"></span>
+      <button id="hk-all" hidden>Show all</button></div>
     <div class="list" id="hk-list"></div>
+    <div class="hk-addkey" id="hk-addkey"></div>
+  </section>
+</main>
+<main id="dvview" hidden>
+  <section>
+    <h2>Devices</h2>
+    <div class="dvcols">
+      <div><h3>Screens</h3><div class="list" id="dv-screens"></div></div>
+      <div><h3>Audio outputs</h3><div class="list" id="dv-audio"></div></div>
+    </div>
   </section>
 </main>
 <main id="svview" hidden>
@@ -972,6 +1060,104 @@ function argInput(i, p, value) {
   return `<input class="arg" data-arg="${p.name}" data-i="${i}" ${p.type === "integer" ? 'type="number" min="1"' : p.type === "number" ? 'type="number" min="0" max="1" step="0.01"' : ""} placeholder="${p.name}" title="${esc(p.description)}" value="${esc(v)}">`;
 }
 
+// ---- the keyboard: a full-size one in key units (1 = a letter key); name: the core's key name
+// (null: a key hotkeys cannot use), mod: a modifier (clicking it picks that layer)
+// a 96% keyboard (1800 layout): the main block, one column of Home/PgUp/PgDn, the arrows tucked
+// under it, the numpad beside; on top Delete, Scroll Lock, a spare key and the volume knob
+const KB_W = 20.5, KB_H = 6.25;
+const KB = (() => {
+  const keys = [];
+  const add = (label, name, x, y, w = 1, h = 1, mod, shape) => keys.push({ label, name, x, y, w, h, mod, shape });
+  const row = (y, x, items) => { for (const [label, name, w = 1] of items) { add(label, name, x, y, w); x += w; } };
+  add("Esc", "Escape", 0, 0);
+  for (let i = 0; i < 12; i++) add(`F${i + 1}`, `F${i + 1}`, 2 + i + Math.floor(i / 4) * 0.5, 0);
+  add("Delete", "Delete", 15.25, 0); add("Scroll", "ScrollLock", 16.5, 0); add("🖱", null, 17.5, 0);
+  // the knob: turned it is VolumeDown/VolumeUp, pressed VolumeMute
+  add("−", "VolumeDown", 19.5, 0, 0.5, 1, null, "knobL"); add("+", "VolumeUp", 20, 0, 0.5, 1, null, "knobR");
+  add("🔇", "VolumeMute", 19.75, 0.25, 0.5, 0.5, null, "knobC");
+  const y = (r) => 1.25 + r;
+  row(y(0), 0, [["`", "Backquote"], ...[..."1234567890"].map((d) => [d, d]), ["-", "Minus"], ["=", "Equal"], ["Backspace", "Backspace", 2]]);
+  row(y(1), 0, [["Tab", "Tab", 1.5], ...[..."QWERTYUIOP"].map((c) => [c, c]), ["[", "BracketLeft"], ["]", "BracketRight"], ["\\", "Backslash", 1.5]]);
+  row(y(2), 0, [["Caps Lock", null, 1.75], ...[..."ASDFGHJKL"].map((c) => [c, c]), [";", "Semicolon"], ["'", "Quote"], ["Enter", "Enter", 2.25]]);
+  add("Shift", null, 0, y(3), 2.25, 1, "Shift");
+  row(y(3), 2.25, [...[..."ZXCVBNM"].map((c) => [c, c]), [",", "Comma"], [".", "Period"], ["/", "Slash"]]);
+  add("Shift", null, 12.25, y(3), 1.75, 1, "Shift");
+  add("↑", "Up", 14.25, y(3));
+  add("Ctrl", null, 0, y(4), 1.25, 1, "Ctrl"); add("Win", null, 1.25, y(4), 1.25, 1, "Meta"); add("Alt", null, 2.5, y(4), 1.25, 1, "Alt");
+  add("Space", "Space", 3.75, y(4), 6.25);
+  add("Alt", null, 10, y(4), 1.25, 1, "Alt"); add("Fn", null, 11.25, y(4), 1.25);
+  row(y(4), 13.25, [["←", "Left"], ["↓", "Down"], ["→", "Right"]]);
+  add("Home", "Home", 15.25, y(0)); add("PgUp", "PageUp", 15.25, y(1)); add("PgDn", "PageDown", 15.25, y(2));
+  const nx = 16.5;
+  row(y(0), nx, [["Lock", null], ["/", "NumDivide"], ["*", "NumMultiply"], ["−", "NumSubtract"]]);
+  row(y(1), nx, [["7", "Num7"], ["8", "Num8"], ["9", "Num9"]]); add("+", "NumAdd", nx + 3, y(1), 1, 2);
+  row(y(2), nx, [["4", "Num4"], ["5", "Num5"], ["6", "Num6"]]);
+  row(y(3), nx, [["1", "Num1"], ["2", "Num2"], ["3", "Num3"]]); add("Enter", "NumEnter", nx + 3, y(3), 1, 2);
+  add("0", "Num0", nx, y(4), 2); add(".", "NumDecimal", nx + 2, y(4));
+  return keys;
+})();
+const MODS = ["Ctrl", "Alt", "Shift", "Meta"];
+function chordParts(keys) {   // "Ctrl+Alt+Num6" -> { mods: "Ctrl+Alt", key: "Num6" }
+  const parts = (keys || "").split("+").filter(Boolean);
+  const key = parts.pop() || "";
+  const mods = MODS.filter((m) => parts.some((p) => p.toLowerCase() === m.toLowerCase() || (m === "Meta" && /^(win|super|cmd)$/i.test(p))));
+  return { mods: mods.join("+"), key };
+}
+let hkLayer = null, hkKey = null, hkAddMods = [];   // the layer shown (null: all), the key picked, the new binding's modifiers
+
+function renderKeyboard(bindings) {
+  const byKey = {};
+  bindings.forEach((b, i) => { const { key } = chordParts(b.keys); (byKey[key] ||= []).push({ b, i }); });
+  const layers = [...new Set(bindings.map((b) => chordParts(b.keys).mods))].sort((a, b) => a.split("+").length - b.split("+").length || a.localeCompare(b));
+  if (hkLayer !== null && !layers.includes(hkLayer)) layers.push(hkLayer);
+  const chip = (value, label, n) => `<button class="chip${hkLayer === value ? " on" : ""}" data-layer="${value === null ? "" : esc(value)}" ${value === null ? "data-all" : ""}>${esc(label)}<span>${n}</span></button>`;
+  $("#hk-layers").innerHTML = chip(null, "All", bindings.length)
+    + layers.map((m) => chip(m, m || "No modifier", bindings.filter((b) => chordParts(b.keys).mods === m).length)).join("");
+  $("#hk-layers").querySelectorAll("[data-layer]").forEach((c) => c.onclick = () => {
+    hkLayer = c.hasAttribute("data-all") ? null : c.dataset.layer; renderHotkeys();
+  });
+  const inLayer = (b) => hkLayer === null || chordParts(b.keys).mods === hkLayer;
+  const held = hkLayer ? hkLayer.split("+") : [];
+  const kb = $("#hk-kbd"); kb.style.aspectRatio = `${KB_W} / ${KB_H}`; kb.style.maxWidth = `calc(34vh * ${KB_W / KB_H})`; kb.innerHTML = "";
+  for (const k of KB) {
+    const all = (k.name && byKey[k.name]) || [], shown = all.filter(({ b }) => inLayer(b));
+    const el = document.createElement("button");
+    el.className = "key" + (k.shape ? ` ${k.shape}` : "") + (shown.length ? " bound" : all.length ? " bound-other" : "") + (k.name && k.name === hkKey ? " selected" : "")
+      + (k.mod && held.includes(k.mod) ? " held" : "") + (!k.name && !k.mod ? " none" : "");
+    Object.assign(el.style, { left: `${k.x / KB_W * 100}%`, top: `${k.y / KB_H * 100}%`, width: `${k.w / KB_W * 100}%`, height: `${k.h / KB_H * 100}%` });
+    el.title = all.map(({ b }) => `${b.keys} → ${b.action}`).join("\n") || (k.mod ? `${k.mod}: show the ${k.mod} hotkeys` : k.name ? `${k.name}: click to bind` : "not usable for hotkeys");
+    el.innerHTML = `<span class="cap"><span class="key-label">${esc(k.label)}</span>${shown.length
+      ? `<span class="key-fn">${esc(shown[0].b.action).replace(/_/g, "_&#8203;")}${shown.length > 1 ? `<b> +${shown.length - 1}</b>` : ""}</span>` : ""}</span>`;
+    el.onclick = () => {
+      if (k.mod) {          // a modifier: show (or leave) the layer with it
+        const set = new Set(held); set.has(k.mod) ? set.delete(k.mod) : set.add(k.mod);
+        hkLayer = set.size ? MODS.filter((m) => set.has(m)).join("+") : (hkLayer === null ? "" : null);
+      } else if (k.name) {
+        hkKey = hkKey === k.name ? null : k.name; hkAddMods = held.slice();
+      }
+      renderHotkeys();
+    };
+    kb.appendChild(el);
+  }
+  return inLayer;
+}
+
+function renderAddKey() {
+  const box = $("#hk-addkey");
+  if (!hkKey) { box.innerHTML = ""; return; }
+  const keys = [...MODS.filter((m) => hkAddMods.includes(m)), hkKey].join("+");
+  const taken = hk.bindings.find((b) => { const c = chordParts(b.keys); return c.key === hkKey && c.mods === MODS.filter((m) => hkAddMods.includes(m)).join("+"); });
+  box.innerHTML = `<span class="meta">Add</span>${MODS.map((m) => `<button class="chip${hkAddMods.includes(m) ? " on" : ""}" data-addmod="${m}">${m}</button>`).join("")}
+    <kbd>${esc(hkKey)}</kbd><select id="hk-addfn"><option value="">Choose an action…</option>${hk.actions.map((a) => `<option title="${esc(a.description)}">${a.name}</option>`).join("")}</select>
+    <button class="primary" id="hk-bind" disabled>${taken ? `Replace ${esc(taken.action)}` : "Bind"}</button>`;
+  box.querySelectorAll("[data-addmod]").forEach((c) => c.onclick = () => {
+    const m = c.dataset.addmod; hkAddMods = hkAddMods.includes(m) ? hkAddMods.filter((x) => x !== m) : [...hkAddMods, m]; renderHotkeys();
+  });
+  const fn = $("#hk-addfn"), bind = $("#hk-bind");
+  fn.onchange = () => { bind.disabled = !fn.value; };
+  bind.onclick = () => saveHotkeys([...hk.bindings.filter((b) => b !== taken), { keys, action: fn.value, args: {}, enabled: true }], `${keys} → ${fn.value}`);
+}
+
 function renderHotkeys() {
   if (!hk) return;
   const known = Object.fromEntries(hk.actions.map((a) => [a.name, a]));
@@ -981,8 +1167,16 @@ function renderHotkeys() {
       : `<b>Hotkeys are not running</b>${hk.error ? `: <span style="color:var(--err)">${esc(hk.error)}</span>` : " (CyanManager was started with --no-services)"}. `)
     + (hk.last ? `Last pressed: <b>${esc(hk.last.keys)}</b> → ${esc(hk.last.action)}${hk.last.error ? ` <span style="color:var(--err)">${esc(hk.last.error)}</span>` : " ✓"}` : "");
   $("#hk-on")?.addEventListener("click", () => act(() => api("POST", "/api/services/Hotkeys", { enabled: true }), "Hotkeys on"));
+  const inLayer = renderKeyboard(hk.bindings);
+  renderAddKey();
+  $("#hk-title").textContent = hkKey ? `${hkKey}` : hkLayer === null ? "All hotkeys" : (hkLayer || "No modifier");
+  $("#hk-note").textContent = hkKey ? "" : "Click a key to bind it";
+  $("#hk-all").hidden = !hkKey && hkLayer === null;
+  $("#hk-all").onclick = () => { hkKey = null; hkLayer = null; renderHotkeys(); };
   const list = $("#hk-list"); list.innerHTML = "";
-  const rows = hk.bindings.map((b, i) => ({ b, i }));
+  const rows = hk.bindings.map((b, i) => ({ b, i }))
+    .filter(({ b }) => hkKey ? chordParts(b.keys).key === hkKey : inLayer(b));
+  if (!rows.length && capturing !== -1) list.innerHTML = `<div class="meta">${hkKey ? "This key runs nothing yet." : "Nothing bound here."}</div>`;
   if (capturing === -1) rows.push({ b: { keys: "", action: "ORDER", args: {}, enabled: true, status: "", detail: "" }, i: -1 });
   for (const { b, i } of rows) {
     const a = known[b.action];
@@ -1040,31 +1234,143 @@ document.addEventListener("keydown", (e) => {
 
 // ------------------------------------------------------------------ services
 let services = null;
+function settingsRow(s) {
+  const box = document.createElement("div");
+  box.className = "svset";
+  for (const p of s.settings) {
+    const lab = document.createElement("label");
+    lab.title = p.description || "";
+    let inp;
+    const opts = p.options ? p.options : p.choices && p.choices.length ? p.choices.map((c) => ({ value: c, label: c })) : null;
+    if (opts) {
+      inp = document.createElement("select");
+      const all = [...(p.options && !p.required ? [{ value: "", label: "—" }] : []), ...opts];
+      if (p.value && !all.some((o) => o.value === p.value)) all.push({ value: p.value, label: p.value, gone: true });
+      for (const c of all) {
+        const o = document.createElement("option"); o.value = c.value; o.textContent = c.label;
+        if (c.gone) o.className = "gone";
+        inp.appendChild(o);
+      }
+      inp.value = p.value ?? "";
+      if (all.find((o) => o.value === inp.value)?.gone) inp.classList.add("gone");
+    } else {
+      inp = document.createElement("input");
+      inp.type = { boolean: "checkbox", time: "time", integer: "number", number: "number" }[p.type] || "text";
+      if (p.type === "boolean") inp.checked = !!p.value; else inp.value = p.value ?? "";
+    }
+    inp.onchange = () => act(() => api("PUT", `/api/services/${encodeURIComponent(s.name)}/settings`,
+      { [p.name]: p.type === "boolean" ? inp.checked : inp.value }).then((sv) => { services = sv; renderServices(); }), `${s.name}: ${p.name}`);
+    if (p.type === "boolean") { lab.className = "chk"; lab.append(inp, " " + p.name); }
+    else { lab.append(p.name + " ", inp); }
+    box.appendChild(lab);
+  }
+  return box;
+}
+let devices = null;
+function renderDevices() {
+  if (!devices) return;
+  const put = (kind, id, body, ok) => act(async () => { devices = await api("PUT", `/api/devices/${kind}/${encodeURIComponent(id)}`, body); }, ok);
+  const seg = (choices, current, onPick) => {
+    const g = document.createElement("div"); g.className = "group";
+    for (const [value, label, title] of choices) {
+      const b = document.createElement("button"); b.className = "num" + (value === current ? " on" : "");
+      b.textContent = label; if (title) b.title = title;
+      b.onclick = () => onPick(value === current ? null : value);
+      g.appendChild(b);
+    }
+    return g;
+  };
+  // a device: its name, then "primary"/"playing" (or the button that makes it so), then its number/role
+  const row = (title, meta, dim, current, nowLabel, makeLabel, onMake, control) => {
+    const r = document.createElement("div"); r.className = "row" + (dim ? " dim" : "");
+    r.innerHTML = `<div class="name"><div class="title">${esc(title)}</div><div class="meta">${esc(meta)}</div></div>`;
+    if (current) { const t = document.createElement("span"); t.className = "tag run"; t.textContent = nowLabel; r.appendChild(t); }
+    else if (!dim) { const b = document.createElement("button"); b.textContent = makeLabel; b.onclick = onMake; r.appendChild(b); }
+    r.appendChild(control); return r;
+  };
+
+  const sc = $("#dv-screens"); sc.innerHTML = "";
+  const n = Math.max(2, devices.screens.length, ...devices.screens.map((s) => s.number || 0));
+  const nums = [...Array(n)].map((_, i) => [i + 1, String(i + 1), `Screen ${i + 1}`]);
+  for (const s of devices.screens) {
+    const meta = s.connected ? `${s.connector} · ${s.width}×${s.height}` : "not connected";
+    sc.appendChild(row(s.name, meta, !s.connected, s.primary, "primary", "Make primary",
+      () => put("screens", s.id, { primary: true }, `${s.name} is primary`),
+      seg(nums, s.number, (v) => put("screens", s.id, { number: v }, v ? `${s.name}: Screen ${v}` : `${s.name}: no number`))));
+  }
+
+  const au = $("#dv-audio"); au.innerHTML = "";
+  if (!devices.has_audio) au.innerHTML = `<div class="meta">This platform lists no audio outputs.</div>`;
+  const roles = devices.roles.map((r) => [r, r[0].toUpperCase() + r.slice(1)]);
+  for (const o of devices.audio) {
+    au.appendChild(row(o.name, o.connected ? "" : "not connected", !o.connected, o.default, "playing", "Use",
+      () => put("audio", o.id, { default: true }, `Playing through ${o.name}`),
+      seg(roles, o.role, (v) => put("audio", o.id, { role: v }, v ? `${o.name}: ${v}` : `${o.name}: no role`))));
+  }
+}
+
+const openLogs = new Set(), logText = {};
+const POWER_ICON = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg>`;
+const pendingSv = {};       // turned on/off from here, the answer not back yet
+const SV_TEXT = { running: "Running", starting: "Starting", stopping: "Stopping", stopped: "Stopped", failed: "Failed",
+  not_installed: "Not installed", installing: "Installing", install_failed: "Install failed", unavailable: "Unavailable" };
+async function loadLog(name) {
+  const r = await fetch(`/api/services/${encodeURIComponent(name)}/log`);
+  logText[name] = r.ok ? await r.text() : `(${r.status})`;
+  renderServices();
+}
 function renderServices() {
   if (!services) return;
   const list = $("#sv-list"); list.innerHTML = "";
   for (const s of services) {
-    const [cls, txt] = !s.available ? ["off", "not on this OS"] : s.error ? ["err", "failed"] : s.running ? ["run", "running"] : ["off", "stopped"];
+    const missing = s.missing && s.missing.length, canInstall = s.installable || s.installing;
+    const status = pendingSv[s.name] || s.status;
+    const card = document.createElement("div"); card.className = "svcard" + (s.enabled ? "" : " dim");
     const row = document.createElement("div");
-    row.className = "row" + (s.enabled ? "" : " dim");
+    row.className = "row";
     row.innerHTML = `
-      <div class="name"><div class="title"><span class="tag ${cls}">${txt}</span>${esc(s.name)}</div>
+      <div class="name"><div class="title"><span class="pill ${status}"><i></i>${SV_TEXT[status] || status}</span>${esc(s.name)}</div>
         <div class="meta">${esc(s.error || s.why || s.description)}</div></div>
-      <label class="chk"><input type="checkbox" data-on ${s.enabled ? "checked" : ""} ${s.available ? "" : "disabled"}>On</label>
-      <button data-restart ${s.running || s.error ? "" : "disabled"}>Restart</button>`;
-    row.querySelector("[data-on]").onchange = (e) =>
-      act(() => api("POST", "/api/services/" + encodeURIComponent(s.name), { enabled: e.target.checked }), `${s.name} ${e.target.checked ? "on" : "off"}`);
-    row.querySelector("[data-restart]").onclick = () =>
+      ${s.log ? `<button data-log>${openLogs.has(s.name) ? "Hide log" : "Log"}</button>` : ""}
+      ${canInstall ? `<button data-install ${s.installing ? "disabled" : ""}>Install</button>`
+        : `<button data-restart ${s.running || s.error ? "" : "disabled"}>Restart</button>`}
+      <button class="pw${s.enabled ? " on" : ""}" data-on ${s.available || canInstall ? "" : "disabled"}
+        title="${s.enabled ? "On: click to turn it off" : "Off: click to turn it on"}">${POWER_ICON}</button>`;
+    row.querySelector("[data-on]").onclick = async () => {
+      const on = !s.enabled;
+      if (s.available) { pendingSv[s.name] = on ? "starting" : "stopping"; renderServices(); }
+      try { await act(() => api("POST", "/api/services/" + encodeURIComponent(s.name), { enabled: on }), `${s.name} ${on ? "on" : "off"}`); }
+      finally { delete pendingSv[s.name]; renderServices(); }
+    };
+    const rs = row.querySelector("[data-restart]"), ins = row.querySelector("[data-install]");
+    if (rs) rs.onclick = () =>
       act(() => api("POST", `/api/services/${encodeURIComponent(s.name)}/restart`), `${s.name} restarted`);
-    list.appendChild(row);
+    if (ins) ins.onclick = () => { delete logText[s.name];
+      act(() => api("POST", `/api/services/${encodeURIComponent(s.name)}/install`), `${s.name}: installing (this can take minutes)`); };
+    const lg = row.querySelector("[data-log]");
+    if (lg) lg.onclick = () => {
+      if (openLogs.delete(s.name)) return renderServices();
+      openLogs.add(s.name); delete logText[s.name]; loadLog(s.name);
+    };
+    card.appendChild(row);
+    if (s.log && openLogs.has(s.name)) {
+      const pre = document.createElement("pre"); pre.className = "svlog";
+      pre.textContent = logText[s.name] ?? "…";
+      card.appendChild(pre);
+      if (!(s.name in logText)) loadLog(s.name);
+    }
+    if (s.settings && s.settings.length) card.appendChild(settingsRow(s));
+    list.appendChild(card);
   }
 }
 
 function render() {
   document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("on", b.dataset.view === view));
   $("#hkview").hidden = view !== "hotkeys"; $("#svview").hidden = view !== "services";
-  $("#winview").hidden = view === "hotkeys" || view === "services";
-  if (view === "hotkeys" || view === "services") syncOverlay(null);
+  $("#dvview").hidden = view !== "devices";
+  $("#winview").hidden = ["hotkeys", "services", "devices"].includes(view);
+  if (["hotkeys", "services", "devices"].includes(view)) syncOverlay(null);
+  if (view === "devices") return renderDevices();
   if (view === "hotkeys") return renderHotkeys();
   if (view === "services") return renderServices();
   if (!scan) return;
@@ -1095,11 +1401,19 @@ let lastSeen = null;   // what the page last drew, as JSON: a look that finds th
 async function refresh(force = false) {
   if (drag || pendingCommit || committing) return;
   const gen = editGen;
+  if (view === "devices") {
+    try { const dv = await api("GET", "/api/devices"), seen = JSON.stringify(["devices", dv]);
+          if (seen === lastSeen && !force) return;
+          devices = dv; lastSeen = seen; renderDevices();
+          $("#status").textContent = `${dv.screens.filter((s) => s.connected).length} screens, ${dv.audio.filter((o) => o.connected).length} audio outputs`; }
+    catch (e) { $("#status").textContent = "error: " + e.message; }
+    return;
+  }
   if (view === "services") {
     try { const sv = await api("GET", "/api/services"), seen = JSON.stringify(["services", sv]);
           if (seen === lastSeen && !force) return;
           services = sv; lastSeen = seen; renderServices();
-          $("#status").textContent = `${services.filter((x) => x.running).length}/${services.length} services running`; }
+          $("#status").textContent = `${services.filter((x) => x.status === "running").length}/${services.length} services running`; }
     catch (e) { $("#status").textContent = "error: " + e.message; }
     return;
   }

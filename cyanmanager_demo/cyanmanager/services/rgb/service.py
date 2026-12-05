@@ -1,0 +1,117 @@
+"""PC devices: the mousepad's and the motherboard's lights, through OpenRGB's SDK server
+(openrgb-python), which this starts if it is not running. OpenRGB itself is the platform's
+to find (Programs backend): its program differs by OS, its protocol does not.
+"""
+from __future__ import annotations
+
+import logging
+import socket
+import threading
+import time
+from typing import TYPE_CHECKING
+
+from cyanmanager.core.actions import Action, Param
+from ..base import BaseService
+
+if TYPE_CHECKING:
+    from ..ports import ProgramsBackend
+
+NAME = "PC devices"
+log = logging.getLogger(__name__)
+PORT = 6743
+ON = (0, 180, 255)
+OFF = (0, 0, 0)
+DEVICES = {"mousepad": "MOUSEMAT", "motherboard": "MOTHERBOARD", "keyboard": "KEYBOARD", "mouse": "MOUSE",
+           "ram": "DRAM", "gpu": "GPU", "strip": "LEDSTRIP", "cooler": "COOLER"}
+
+
+def parse_color(text: str) -> tuple[int, int, int]:
+    """"#00b4ff", "00b4ff" or "0,180,255"."""
+    t = text.strip().lstrip("#")
+    if "," in t:
+        r, g, b = (int(x) for x in t.split(","))
+    elif len(t) == 6:
+        r, g, b = int(t[0:2], 16), int(t[2:4], 16), int(t[4:6], 16)
+    else:
+        raise ValueError(f"not a colour: {text!r}")
+    if not all(0 <= x <= 255 for x in (r, g, b)):
+        raise ValueError(f"not a colour: {text!r}")
+    return r, g, b
+
+
+class RgbService(BaseService):
+    name = NAME
+    description = "The mousepad's and motherboard's lights, through OpenRGB."
+    default_enabled = True
+    loads_in_background = True       # STARTING until OpenRGB's server answers
+
+    def __init__(self, cm, programs: "ProgramsBackend | None"):
+        super().__init__(cm)
+        self.programs = programs
+        self._lock = threading.Lock()
+
+    @property
+    def available(self) -> str | None:
+        try:
+            import openrgb  # noqa: F401
+        except ImportError:
+            return "openrgb-python is not installed"
+        if not self._listening() and (self.programs is None or not self.programs.find("openrgb")):
+            return "OpenRGB is not installed"
+        return None
+
+    @staticmethod
+    def _listening() -> bool:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.settimeout(0.5)
+            return s.connect_ex(("127.0.0.1", PORT)) == 0
+
+    def on_start(self) -> None:
+        if not self._listening():
+            exe = self.programs.find("openrgb")
+            self.programs.spawn([exe, "--server", "--startminimized", "--server-port", str(PORT)])
+        self.in_background(self._wait_up, "starting OpenRGB")
+
+    def _wait_up(self) -> None:
+        for _ in range(30):
+            if self._listening() or self.sleep(1):
+                return
+        raise RuntimeError(f"OpenRGB did not open its server on port {PORT}")
+
+    def set_color(self, device: str, color: tuple[int, int, int]) -> None:
+        """One device's colour, the first of its type (mousepad, motherboard...)."""
+        from openrgb import OpenRGBClient
+        from openrgb.utils import DeviceType, RGBColor
+        kind = DeviceType[DEVICES.get(device.casefold(), device.upper())]
+        with self._lock:
+            client = OpenRGBClient(address="127.0.0.1", port=PORT, name="CyanManager")
+            try:
+                found = [d for d in client.devices if d.type == kind]
+                if not found:
+                    raise ValueError(f"OpenRGB sees no {device}")
+                found[0].set_color(RGBColor(*color))
+            finally:
+                client.disconnect()
+
+    def lights(self, on: bool) -> None:
+        """Mousepad and motherboard, both (the session's start and end)."""
+        for d in ("motherboard", "mousepad"):
+            try:
+                self.set_color(d, ON if on else OFF)
+            except Exception as e:
+                log.info("%s light: %s", d, e)
+            time.sleep(0.1)
+
+    def actions(self) -> list[Action]:
+        out = []
+        for dev in ("mousepad", "motherboard"):
+            up = dev.upper()
+            out.append(Action(f"TURN_ON_{up}", f"Light the {dev} up in cyan.",
+                              lambda cm, a, d=dev: self.set_color(d, ON)))
+            out.append(Action(f"TURN_OFF_{up}", f"Turn the {dev}'s light off.",
+                              lambda cm, a, d=dev: self.set_color(d, OFF)))
+        out.append(Action("RGB_COLOR", "Set a PC device's light to a colour.",
+                          lambda cm, a: self.set_color(a["device"], parse_color(a["color"])),
+                          (Param("device", description="mousepad, motherboard, keyboard, mouse, ram, gpu..."),
+                           Param("color", description="#rrggbb or r,g,b"))))
+        return out

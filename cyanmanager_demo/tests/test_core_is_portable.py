@@ -52,7 +52,7 @@ SERVICES = CORE.parent / "services"
 
 def test_services_import_no_platform_and_no_os_library():
     """A service is logic: what it needs from the OS comes as its backend (port.py)."""
-    allowed = {"fastapi"}           # a service's api.py
+    allowed = {"fastapi", "uvicorn"}    # a service's web API (the API server runs its own)
     bad = []
     for path in SERVICES.rglob("*.py"):
         for name in imports(path):

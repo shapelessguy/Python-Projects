@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from cyanmanager.core.ports import Platform
 from cyanmanager.paths import config_dir
+from ..common.packages import install as install_packages, run_script
 from ..common.processes import PsutilProcesses
 from ..common.rules import PosixRules
 from ..windows.legacy import upgrade_profile
@@ -15,11 +16,36 @@ from .hotkeys import KdeHotkeys
 from .icons import ThemeIcons
 from .launcher import DesktopLauncher
 from .volume import KdeVolume
+from cyanmanager.services.audio_stream import NAME as AUDIO_STREAM
+from cyanmanager.services.ports import INPUT, PROGRAMS, SOUND
+from cyanmanager.services.power import NAME as POWER
+from ..common.programs import Programs
+from ..common.sound import CommandPlayer, Sound
+from .timer import kde_timer
+from cyanmanager.services.timer import NAME as TIMER
+from .capture import KdeCapture
+from .input import KdeInput
+from .kwin import KWinBridge
+from .power import KdePower
 
 
 def create() -> Platform:
     borrowed = Borrowed()     # one file, for both
-    return Platform(key="linux", name="linux_kde", desktop=KdeDesktop(), processes=PsutilProcesses(),
+    bridge = KWinBridge()
+    player = CommandPlayer("pw-play")
+    volume = KdeVolume(borrowed)
+    backends = {
+        HOTKEYS: KdeHotkeys(borrowed=borrowed),
+        VOLUME: volume,
+        INPUT: KdeInput(),
+        SOUND: Sound(player.play, player.stop),
+        PROGRAMS: Programs(config_dir() / "tools"),
+        POWER: KdePower(bridge),
+        AUDIO_STREAM: KdeCapture(),
+        TIMER: kde_timer(bridge),
+    }
+    return Platform(key="linux", name="linux_kde", desktop=KdeDesktop(bridge), processes=PsutilProcesses(),
                     catalog=DesktopEntryCatalog(), config_dir=config_dir(),
-                    rules=PosixRules(), upgrade_profile=upgrade_profile, backends={HOTKEYS: KdeHotkeys(borrowed=borrowed), VOLUME: KdeVolume(borrowed)}, icons=ThemeIcons(),
-                    launcher=DesktopLauncher())
+                    rules=PosixRules(), upgrade_profile=upgrade_profile, backends=backends, icons=ThemeIcons(),
+                    launcher=DesktopLauncher(), install_packages=install_packages, audio=volume,
+                    install_script="install.sh", run_script=run_script)

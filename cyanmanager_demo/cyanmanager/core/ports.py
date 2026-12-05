@@ -98,6 +98,18 @@ class IconProvider(Protocol):
         ...
 
 
+class AudioOutputs(Protocol):
+    """The PC's audio outputs (core/devices.py)."""
+
+    def outputs(self) -> list[dict]:
+        """The outputs there are now: [{"id", "name", "default"}], name short and human."""
+        ...
+
+    def set_output(self, output_id: str) -> None:
+        """Make this output (an id from outputs()) the default one."""
+        ...
+
+
 @dataclass(frozen=True)
 class Platform:
     key: str                  # the profile's key for this OS: selects AppDefinition.match/launch
@@ -112,4 +124,11 @@ class Platform:
     # service defines what it needs (cyanmanager/services/<name>), the platform provides it
     backends: Mapping[str, Any] = field(default_factory=dict)
     icons: IconProvider | None = None
+    audio: AudioOutputs | None = None       # the audio outputs, for core/devices.py
     launcher: Launcher | None = None
+    # pip-installs a requirements.txt: (did it go well, its output) (core/deps.py)
+    install_packages: Callable[[Path], tuple[bool, str]] | None = None
+    # a service's own setup for what pip cannot bring (programs, drivers): the file it looks for
+    # in the service's folder (install.sh, install.ps1), and how it is run (as install_packages)
+    install_script: str | None = None
+    run_script: Callable[[Path, dict[str, str]], tuple[bool, str]] | None = None

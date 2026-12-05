@@ -1,4 +1,4 @@
-.venv/
+.venv*/
 __pycache__/
 *.pyc
 .pytest_cache/
@@ -14,3 +14,6 @@ configurations/*.json
 !configurations/default.json
 # what CyanManager borrowed from KDE, to give back after a crash
 .kde-borrowed.json
+# what the services write and use on this PC
+logs/
+tools/

@@ -7,6 +7,7 @@ from cyanmanager.core.ports import Platform
 
 def create() -> Platform:
     from cyanmanager.paths import config_dir
+    from ..common.packages import install as install_packages, run_script
     from ..common.processes import PsutilProcesses
     from ..common.rules import WindowsRules
     from .catalog import StartMenuCatalog
@@ -18,9 +19,48 @@ def create() -> Platform:
     from .legacy import upgrade_profile
     from cyanmanager.services.volume import NAME as VOLUME
     from .volume import WindowsVolume
+    from cyanmanager.services.audio_stream import NAME as AUDIO_STREAM
+    from cyanmanager.services.ports import INPUT, PROGRAMS, SOUND
+    from cyanmanager.services.power import NAME as POWER
+    from ..common.programs import Programs
+    from ..common.sound import Sound
+    from .capture import WindowsCapture
+    from .input import WindowsInput
+    from .power import WindowsPower
+    from cyanmanager.services.timer import NAME as TIMER
+    from .timer import WindowsTimer
+    import os
+    import winsound
 
+    def play(path):
+        winsound.PlaySound(str(path), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
+
+    def stop():
+        winsound.PlaySound(None, 0)
+
+    cfg = config_dir()
+    old = cfg.parent / "CyanManager"          # the old CyanManager's tools, where it kept them
+    pf = os.environ.get("ProgramFiles", r"C:\Program Files")
+    known = {
+        "openrgb": [rf"{pf}\OpenRGB\OpenRGB.exe"],
+        "llama-server": [str(old / "services" / "clef_flash" / "tools" / "llama" / "llama-server.exe")],
+        "cyanlaunchermanager": [str(old / "tools" / "CyanLauncherProjects" / "CyanLauncherManager" / "bin"
+                                    / "Release" / "CyanLauncherManager.exe")],
+    }
+    volume = WindowsVolume()
+    backends = {
+        HOTKEYS: WindowsHotkeys(),
+        VOLUME: volume,
+        INPUT: WindowsInput(),
+        SOUND: Sound(play, stop),
+        PROGRAMS: Programs(cfg / "tools", known),
+        POWER: WindowsPower(),
+        AUDIO_STREAM: WindowsCapture(),
+        TIMER: WindowsTimer(old / "tools" / "Timer" / "Timer" / "bin" / "Release" / "net10.0-windows" / "Timer.exe"),
+    }
     catalog = StartMenuCatalog()
     return Platform(key="windows", name="windows", desktop=WinDesktop(), processes=PsutilProcesses(),
-                    catalog=catalog, config_dir=config_dir(), rules=WindowsRules(),
-                    upgrade_profile=upgrade_profile, backends={HOTKEYS: WindowsHotkeys(), VOLUME: WindowsVolume()}, icons=WindowsIcons(),
-                    launcher=WindowsLauncher(catalog))
+                    catalog=catalog, config_dir=cfg, rules=WindowsRules(),
+                    upgrade_profile=upgrade_profile, backends=backends, icons=WindowsIcons(),
+                    launcher=WindowsLauncher(catalog), install_packages=install_packages, audio=volume,
+                    install_script="install.ps1", run_script=run_script)

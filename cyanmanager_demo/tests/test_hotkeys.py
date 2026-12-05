@@ -53,7 +53,7 @@ def test_service_grabs_enabled_known_bindings_and_runs_them(cm):
     cm.apply_layout = lambda names=None: calls.append(names) or {}
     cm.services.get("Hotkeys").put_bindings([
         Binding("Ctrl+Alt+Num6", "ORDER"),
-        Binding("Num1", "LIGHTS_ON"),                       # not in this version: not grabbed
+        Binding("Num1", "NO_SUCH_ACTION"),                  # not in this version: not grabbed
         Binding("Num2", "ORDER", enabled=False),
         Binding("Meta+L", "ORDER"),                         # taken by the OS
         Binding("Num3", "ORDER_APP"),                       # missing its argument

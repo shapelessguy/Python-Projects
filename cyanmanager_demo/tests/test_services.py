@@ -45,6 +45,35 @@ def test_hotkeys_run_as_a_service_and_follow_the_profile(cm):
     assert not cm.services.get("Hotkeys").running
 
 
+class Counting:
+    name, description, default_enabled, available = "Counting", "counts", True, None
+
+    def __init__(self):
+        self.running, self.starts, self.stops = False, 0, 0
+
+    def start(self):
+        self.running, self.starts = True, self.starts + 1
+
+    def stop(self):
+        if self.running:
+            self.running, self.stops = False, self.stops + 1
+
+
+def test_another_profile_restarts_every_service(cm):
+    s = Counting()
+    cm.services.register(s)
+    cm.services.start_all()
+    try:
+        assert s.starts == 1
+        cm.store.set_service("Hotkeys", enabled=True)          # a change in the same profile: no restart
+        time.sleep(0.1)
+        assert (s.starts, s.stops) == (1, 0)
+        cm.store.switch("other")                               # as the old CyanManager: stop all, start again
+        assert wait_for(lambda: (s.starts, s.stops) == (2, 1) and s.running)
+    finally:
+        cm.services.stop_all()
+
+
 def test_a_failing_service_is_reported_not_fatal(cm):
     cm.services.register(Broken())
     cm.services.start_all()

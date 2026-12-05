@@ -15,7 +15,7 @@ import threading
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from cyanmanager.core.actions import Action, default_actions
+from cyanmanager.core.actions import Action
 from .keys import Chord, ChordError
 
 if TYPE_CHECKING:
@@ -82,14 +82,7 @@ class HotkeyService:
         """The core's actions, and those the other services offer (actions())."""
         if self._actions is not None:
             return self._actions
-        out = default_actions()
-        for s in self.cm.services.all():
-            offer = getattr(type(s), "actions", None)
-            if s is self or not callable(offer):
-                continue
-            for a in offer(s):
-                out[a.name] = a
-        return out
+        return self.cm.services.actions()
 
     # ------------------------------------------------------------ lifecycle
 
@@ -215,6 +208,7 @@ class HotkeyService:
         a = self.actions.get(action)
         if a is None:
             raise ValueError(f"no action {action!r} in this version")
+        self.cm.services.touch()
         return a.run(self.cm, a.check(args or {}))
 
     def press(self, keys: str) -> int:
@@ -224,14 +218,14 @@ class HotkeyService:
         self._pressed(slug)
         return n
 
-    def status(self, b: Binding) -> tuple[str, str]:
+    def status(self, b: Binding, actions: dict[str, Action] | None = None) -> tuple[str, str]:
         if not b.enabled:
             return OFF, ""
         try:
             chord = b.chord()
         except ChordError as e:
             return BAD_KEYS, str(e)
-        a = self.actions.get(b.action)
+        a = (actions if actions is not None else self.actions).get(b.action)
         if a is None:
             return NO_ACTION, f"{b.action} is not in this version yet"
         try:
@@ -244,8 +238,8 @@ class HotkeyService:
         return (ACTIVE, "") if why is None else (TAKEN, why)
 
     def describe(self) -> list[dict]:
-        out = []
+        out, actions = [], self.actions          # once: every service is asked for its actions
         for b in self.bindings():
-            state, detail = self.status(b)
+            state, detail = self.status(b, actions)
             out.append({**b.to_dict(), "status": state, "detail": detail})
         return out
