@@ -43,7 +43,7 @@
           "args": []
         }
       },
-      "startup": false,
+      "startup": true,
       "placement": {
         "desktops": [
           1,
@@ -130,7 +130,7 @@
           "args": []
         }
       },
-      "startup": false,
+      "startup": true,
       "placement": {
         "desktops": [
           1
@@ -173,12 +173,12 @@
           "entry": "Chrome._crx_hnpfjngllnfapefoaidbinmjnm",
           "command": [],
           "cwd": "",
-          "elevated": false,
+          "elevated": true,
           "process": "",
           "args": []
         }
       },
-      "startup": false,
+      "startup": true,
       "placement": {
         "desktops": [
           1
@@ -220,7 +220,7 @@
           "args": []
         }
       },
-      "startup": false,
+      "startup": true,
       "placement": {
         "desktops": [
           1
