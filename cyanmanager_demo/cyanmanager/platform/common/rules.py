@@ -7,13 +7,27 @@ import re
 import shlex
 
 
+def _interpreter(names: str) -> "re.Pattern[str]":
+    """One of these names, with a version or not (python3, python3.12)."""
+    return re.compile(rf"^({names})(\d+(\.\d+)*)?$")
+
+
 class PosixRules:
     """Linux: paths as they are, names case-sensitive; an installed entry's command is a
     desktop entry's Exec= (field codes and `env VAR=x` dropped; `flatpak run --command=x app`
     runs x, else it does not say)."""
 
+    INTERPRETERS = _interpreter("python|node|bash|sh|zsh|perl|ruby|pwsh")
+    SCRIPTS = (".py", ".js", ".sh", ".pl", ".rb")
+
     def base_name(self, path: str) -> str:
         return posixpath.basename(path)
+
+    def is_interpreter(self, path: str) -> bool:
+        return bool(self.INTERPRETERS.match(self.base_name(path)))
+
+    def is_script(self, path: str) -> bool:
+        return path.lower().endswith(self.SCRIPTS)
 
     def same_path(self, a: str, b: str) -> bool:
         return posixpath.normpath(a) == posixpath.normpath(b)
@@ -41,9 +55,19 @@ class WindowsRules:
     """Windows: either slash, any case, a program's name without .exe; an installed entry
     (a Start menu app) gives as its command the program file it runs, when it has one."""
 
+    # bash and sh: Git's, and WSL's
+    INTERPRETERS = _interpreter("python|pythonw|py|node|bash|sh|perl|ruby|pwsh|powershell")
+    SCRIPTS = (".py", ".pyw", ".js", ".pl", ".rb", ".ps1")
+
     @staticmethod
     def _norm(path: str) -> str:
         return path.replace("/", "\\")
+
+    def is_interpreter(self, path: str) -> bool:
+        return bool(self.INTERPRETERS.match(self.base_name(path)))
+
+    def is_script(self, path: str) -> bool:
+        return path.lower().endswith(self.SCRIPTS)
 
     def base_name(self, path: str) -> str:
         b = ntpath.basename(self._norm(path)).casefold()

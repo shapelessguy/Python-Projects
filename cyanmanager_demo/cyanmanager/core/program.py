@@ -16,18 +16,13 @@ Pure functions.
 """
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 
 from .models import LaunchSpec, ProcessInfo
 from .ports import ProgramRules
 
-_INTERPRETER = re.compile(r"^(python|pythonw|py|node|bash|sh|zsh|perl|ruby|pwsh|powershell)(\d+(\.\d+)*)?$")
-_SCRIPT_EXT = (".py", ".pyw", ".js", ".sh", ".pl", ".rb", ".ps1")
-
-
 def is_interpreter(path: str, rules: ProgramRules) -> bool:
-    return bool(_INTERPRETER.match(rules.base_name(path)))
+    return rules.is_interpreter(path)
 
 
 @dataclass(frozen=True)
@@ -52,7 +47,7 @@ def program_of(spec: LaunchSpec, rules: ProgramRules, entry_command: str = "") -
             while rest and rest[0].startswith("-"):      # python3 -u foo.py
                 rest = rest[1:]
             script = tuple(rest)
-        elif first.lower().endswith(_SCRIPT_EXT):
+        elif rules.is_script(first):
             script = tuple(cmd)
         else:
             exe = first if rules.is_absolute(first) else ""

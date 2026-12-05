@@ -3,7 +3,9 @@ from __future__ import annotations
 
 from cyanmanager.core.ports import Platform
 from cyanmanager.paths import config_dir
-from ..common.packages import install as install_packages, run_script
+from pathlib import Path
+
+from ..common.packages import install as install_packages, run_script, scripts_in
 from ..common.processes import PsutilProcesses
 from ..common.rules import PosixRules
 from ..windows.legacy import upgrade_profile
@@ -48,4 +50,5 @@ def create() -> Platform:
                     catalog=DesktopEntryCatalog(), config_dir=config_dir(),
                     rules=PosixRules(), upgrade_profile=upgrade_profile, backends=backends, icons=ThemeIcons(),
                     launcher=DesktopLauncher(), install_packages=install_packages, audio=volume,
-                    install_script="install.sh", run_script=run_script)
+                    install_script=scripts_in(Path(__file__).parent / "install", ".sh"),
+                    run_script=run_script)

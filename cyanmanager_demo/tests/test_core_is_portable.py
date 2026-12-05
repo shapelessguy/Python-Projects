@@ -59,3 +59,48 @@ def test_services_import_no_platform_and_no_os_library():
             if any(name == f or name.startswith(f + ".") for f in FORBIDDEN - allowed - {"cyanmanager.services"}):
                 bad.append(f"{path.relative_to(SERVICES)}: {name}")
     assert not bad, "OS-specific imports in services/: " + ", ".join(bad)
+
+
+PACKAGE = CORE.parent
+OUTSIDE_PLATFORM = [p for p in PACKAGE.rglob("*.py") if "platform" not in p.relative_to(PACKAGE).parts]
+OS_FILES = {".sh", ".ps1", ".bat", ".cmd", ".exe", ".dll", ".so", ".desktop", ".reg", ".service"}
+
+
+def _literals(path: Path):
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    docs = {id(n.body[0].value) for n in ast.walk(tree)
+            if isinstance(n, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+            and n.body and isinstance(n.body[0], ast.Expr) and isinstance(n.body[0].value, ast.Constant)}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docs:
+            yield node
+
+
+def test_nothing_outside_platform_names_an_os():
+    """The services, the API, the command line: the OS is named only in docstrings and comments
+    (the platform's name, for a choice of backend, is the one word allowed)."""
+    words = OS_WORDS | {"pactl", "pipewire", "kscreen", "ddcutil", "powershell", "winreg", "wayland", "xcb",
+                        "appdata", "programfiles", "registry", "hkcu", "plasma"}
+    allowed = {"force a backend (fake, linux_kde, windows)"}
+    bad = [f"{p.relative_to(PACKAGE)}:{n.lineno}: {n.value!r}" for p in OUTSIDE_PLATFORM for n in _literals(p)
+           if n.value not in allowed and any(w in n.value.casefold() for w in words)]
+    assert not bad, "OS named outside platform/: " + ", ".join(bad)
+
+
+def test_no_os_specific_file_outside_platform():
+    """Install scripts, programs, OS configuration: each in its platform's folder."""
+    bad = [str(p.relative_to(PACKAGE)) for p in PACKAGE.rglob("*") if p.is_file()
+           and p.suffix.lower() in OS_FILES and "platform" not in p.relative_to(PACKAGE).parts]
+    assert not bad, "OS-specific files outside platform/: " + ", ".join(bad)
+
+
+def test_both_platforms_give_the_same_backends():
+    """Whatever a service finds on one OS it finds on the other."""
+    import re
+    def keys(path):
+        s = path.read_text(encoding="utf-8")
+        block = s[s.index("backends = {"):]
+        return set(re.findall(r"^\s+([A-Z_]+):", block[:block.index("}")], re.M))
+    linux = keys(PACKAGE / "platform" / "linux_kde" / "__init__.py")
+    windows = keys(PACKAGE / "platform" / "windows" / "__init__.py")
+    assert linux == windows, f"only on Linux: {linux - windows}, only on Windows: {windows - linux}"

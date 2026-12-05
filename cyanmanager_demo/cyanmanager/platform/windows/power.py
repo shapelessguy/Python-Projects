@@ -1,5 +1,6 @@
-"""Start&Shutdown's part on Windows: the pointer (GetCursorPos), the screens' power
-(SC_MONITORPOWER), shutdown.exe's countdown, and the session's end (a hidden window of ours
+"""Start&Shutdown's part on Windows: the pointer (GetCursorPos), the screens' power (every one:
+SC_MONITORPOWER, standby that any input wakes; some: the old CyanManager's MultiMonitorTool
+/TurnOff and /TurnOn, by their device names), shutdown.exe's countdown, and the session's end (a hidden window of ours
 answering WM_QUERYENDSESSION: Windows waits for it, a few seconds at most).
 """
 from __future__ import annotations
@@ -9,6 +10,7 @@ import logging
 import subprocess
 import threading
 from ctypes import wintypes as W
+from pathlib import Path
 from typing import Callable
 
 from . import win32
@@ -44,7 +46,8 @@ _NO_WINDOW = subprocess.CREATE_NO_WINDOW if hasattr(subprocess, "CREATE_NO_WINDO
 
 
 class WindowsPower:
-    def __init__(self):
+    def __init__(self, multimonitor: Path):
+        self.multimonitor = multimonitor          # MultiMonitorTool.exe
         self._thread: threading.Thread | None = None
         self._thread_id = 0
         self._proc = None           # the window procedure, kept alive
@@ -57,7 +60,14 @@ class WindowsPower:
         return None                     # Windows does not say
 
     def monitors(self, on: bool, screens: list[dict] | None = None) -> None:
-        # SC_MONITORPOWER is every screen at once: the screens cannot be picked here (yet)
+        # every screen: Windows' standby (SC_MONITORPOWER); some: those only, by MultiMonitorTool
+        if screens is not None:
+            if not self.multimonitor.is_file():
+                raise FileNotFoundError(f"no MultiMonitorTool at {self.multimonitor}: it turns single screens on and off")
+            if screens:
+                subprocess.run([str(self.multimonitor), "/TurnOn" if on else "/TurnOff",
+                                *(s["connector"] for s in screens)], creationflags=_NO_WINDOW, check=False)
+            return
         if on:
             _send([_mouse(MOUSEEVENTF_MOVE, 1, 0), _mouse(MOUSEEVENTF_MOVE, -1, 0)])   # input wakes them
             PostMessageW(HWND_BROADCAST, WM_SYSCOMMAND, SC_MONITORPOWER, -1)

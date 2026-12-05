@@ -75,6 +75,14 @@ class ProgramRules(Protocol):
         not say (the entry is then told by what its windows report)."""
         ...
 
+    def is_interpreter(self, path: str) -> bool:
+        """A program that runs scripts on this OS (python3, node...): the script is the app."""
+        ...
+
+    def is_script(self, path: str) -> bool:
+        """A file this OS runs through an interpreter, by its name (foo.py)."""
+        ...
+
 
 class Launcher(Protocol):
     """Starts programs: an installed entry (InstalledApp.id) or a command line."""
@@ -128,7 +136,8 @@ class Platform:
     launcher: Launcher | None = None
     # pip-installs a requirements.txt: (did it go well, its output) (core/deps.py)
     install_packages: Callable[[Path], tuple[bool, str]] | None = None
-    # a service's own setup for what pip cannot bring (programs, drivers): the file it looks for
-    # in the service's folder (install.sh, install.ps1), and how it is run (as install_packages)
-    install_script: str | None = None
+    # a service's own setup for what pip cannot bring (programs, drivers): the platform's script
+    # for it, by the name of the service's package (rgb, clef), None if it has none; and how it
+    # is run (as install_packages)
+    install_script: Callable[[str], Path | None] | None = None
     run_script: Callable[[Path, dict[str, str]], tuple[bool, str]] | None = None

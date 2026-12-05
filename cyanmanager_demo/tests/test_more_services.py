@@ -334,17 +334,16 @@ def test_a_service_lists_and_installs_its_missing_packages(cm, tmp_path, monkeyp
 
 def test_a_service_runs_its_own_install_script(cm, tmp_path):
     rgb = cm.services.get("PC devices")
-    (tmp_path / "install.sh").write_text("echo hi\n")
+    (tmp_path / "rgb.sh").write_text("echo hi\n")
     ran = []
-    object.__setattr__(cm.platform, "install_script", "install.sh")
+    object.__setattr__(cm.platform, "install_script", lambda name: tmp_path / f"{name}.sh")
     object.__setattr__(cm.platform, "run_script", lambda path, env=None: ran.append(path) or (True, ""))
     import unittest.mock as m
-    with m.patch.object(type(rgb), "folder", property(lambda self: tmp_path)), \
-         m.patch.object(type(rgb), "available", property(lambda self: "OpenRGB is not installed")):
+    with m.patch.object(type(rgb), "available", property(lambda self: "OpenRGB is not installed")):
         row = next(r for r in cm.services.describe() if r["name"] == "PC devices")
         assert row["installable"] and not row["available"]
         cm.services.install("PC devices")
-        assert wait_for(lambda: ran == [tmp_path / "install.sh"] and not cm.services._installing)
+        assert wait_for(lambda: ran == [tmp_path / "rgb.sh"] and not cm.services._installing)
     object.__setattr__(cm.platform, "install_script", None)
     assert not next(r for r in cm.services.describe() if r["name"] == "PC devices")["installable"]
 
@@ -354,12 +353,11 @@ def test_a_failed_install_keeps_its_log(cm, tmp_path):
     said = "Collecting x\n  error: subprocess-exited-with-error\nERROR: Failed to build 'x'\n[notice] new pip"
     assert summary(said) == "ERROR: Failed to build 'x'"
     rgb = cm.services.get("PC devices")
-    (tmp_path / "install.sh").write_text("")
-    object.__setattr__(cm.platform, "install_script", "install.sh")
+    (tmp_path / "rgb.sh").write_text("")
+    object.__setattr__(cm.platform, "install_script", lambda name: tmp_path / f"{name}.sh")
     object.__setattr__(cm.platform, "run_script", lambda path, env=None: (False, said))
     import unittest.mock as m
-    with m.patch.object(type(rgb), "folder", property(lambda self: tmp_path)), \
-         m.patch.object(type(rgb), "available", property(lambda self: "no OpenRGB")):
+    with m.patch.object(type(rgb), "available", property(lambda self: "no OpenRGB")):
         cm.services.install("PC devices")
         assert wait_for(lambda: not cm.services._installing and cm.services.install_log("PC devices"))
         row = next(r for r in cm.services.describe() if r["name"] == "PC devices")

@@ -7,7 +7,8 @@ from cyanmanager.core.ports import Platform
 
 def create() -> Platform:
     from cyanmanager.paths import config_dir
-    from ..common.packages import install as install_packages, run_script
+    from pathlib import Path
+    from ..common.packages import install as install_packages, run_script, scripts_in
     from ..common.processes import PsutilProcesses
     from ..common.rules import WindowsRules
     from .catalog import StartMenuCatalog
@@ -54,7 +55,7 @@ def create() -> Platform:
         INPUT: WindowsInput(),
         SOUND: Sound(play, stop),
         PROGRAMS: Programs(cfg / "tools", known),
-        POWER: WindowsPower(),
+        POWER: WindowsPower(old / "tools" / "MultiMonitorTool" / "MultiMonitorTool.exe"),
         AUDIO_STREAM: WindowsCapture(),
         TIMER: WindowsTimer(old / "tools" / "Timer" / "Timer" / "bin" / "Release" / "net10.0-windows" / "Timer.exe"),
     }
@@ -63,4 +64,5 @@ def create() -> Platform:
                     catalog=catalog, config_dir=cfg, rules=WindowsRules(),
                     upgrade_profile=upgrade_profile, backends=backends, icons=WindowsIcons(),
                     launcher=WindowsLauncher(catalog), install_packages=install_packages, audio=volume,
-                    install_script="install.ps1", run_script=run_script)
+                    install_script=scripts_in(Path(__file__).parent / "install", ".ps1"),
+                    run_script=run_script)

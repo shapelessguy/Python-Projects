@@ -13,8 +13,8 @@ A service may also have
              any of them, the core's included
   requirements  the path of its own requirements.txt (deps.py): while any is missing it
              cannot run, and install() fetches them
-  folder     its folder: an install script there (the platform says which: install.sh,
-             install.ps1) brings what pip cannot, and install() runs it too
+  folder     its folder: by its name the platform may have an install script for it, which
+             brings what pip cannot (a program, a driver); install() runs it too
 """
 from __future__ import annotations
 
@@ -104,12 +104,12 @@ class ServiceManager:
         return s.available
 
     def _script(self, s: Service) -> Path | None:
-        """Its install script for this platform (install.sh, install.ps1), if it has one."""
+        """The platform's install script for it, if there is one."""
         folder, script = getattr(s, "folder", None), self.cm.platform.install_script
-        if folder is None or not script or self.cm.platform.run_script is None:
+        if folder is None or script is None or self.cm.platform.run_script is None:
             return None
-        path = folder / script
-        return path if path.is_file() else None
+        path = script(folder.name)
+        return path if path is not None and path.is_file() else None
 
     def installable(self, s: Service) -> bool:
         """Something to install would let it run: its packages, or its own script."""

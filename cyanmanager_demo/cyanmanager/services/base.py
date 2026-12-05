@@ -52,7 +52,7 @@ class BaseService:
 
     @property
     def folder(self) -> Path:
-        """services/<name>/: its requirements.txt and install scripts are here."""
+        """services/<name>/: its requirements.txt is here; by its name, the platform's install script."""
         return Path(inspect.getfile(type(self))).parent
 
     @property

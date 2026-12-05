@@ -1,5 +1,6 @@
 """Installing what a service needs: its requirements.txt (core/deps.py) with pip and this same
-Python; its install script (install.sh with bash, install.ps1 with PowerShell)."""
+Python; the platform's install script for it (platform/<os>/install/<service>.sh with bash,
+.ps1 with PowerShell)."""
 from __future__ import annotations
 
 import importlib
@@ -43,8 +44,13 @@ def install(path: Path) -> tuple[bool, str]:
     return ok, out
 
 
+def scripts_in(folder: Path, suffix: str):
+    """Platform.install_script: a service's script is <folder>/<its package's name><suffix>."""
+    return lambda name: folder / f"{name}{suffix}"
+
+
 def run_script(path: Path, env: dict[str, str] | None = None) -> tuple[bool, str]:
-    """Run a service's install script from its folder, with these in its environment
+    """Run a service's install script from its own folder, with these in its environment
     (CYANMANAGER_TOOLS...): (did it go well, everything it said)."""
     if path.suffix == ".ps1":
         cmd = ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(path)]

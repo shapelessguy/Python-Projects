@@ -10,9 +10,8 @@ class PowerBackend(Protocol):
         ...
 
     def monitors(self, on: bool, screens: list[dict] | None = None) -> None:
-        """These screens ({"connector": "DP-2", "name": ...}), every one if None, on or off.
-        Every one: standby, any input wakes them. A platform that cannot pick them switches
-        them all."""
+        """These screens ({"connector": "DP-2", "name": ...}) on or off, and none else; every one
+        if None: standby, any input wakes them."""
         ...
 
     def monitors_on(self) -> bool | None:
