@@ -224,22 +224,9 @@ class CyanManager:
         return spec
 
     def start_admin(self) -> None:
-        """The platform's admin helper (one password prompt, always), allowed to start the programs
-        marked "as administrator" in any profile now. Raises if it did not start."""
-        if self.platform.admin is None:
-            return
-        specs: list[LaunchSpec] = []
-        for profile in self.store.list_profiles():
-            try:
-                apps = self.store.list_apps_in(profile)
-            except Exception as e:
-                log.warning("profile %s not read for the admin helper: %s", profile, e)
-                continue
-            for app in apps:
-                spec = app.launcher(self.platform.key)
-                if spec.elevated and spec not in specs:
-                    specs.append(spec)
-        self.platform.admin.start(specs)
+        """The platform's admin helper (the OS's one prompt). Raises if it did not start."""
+        if self.platform.admin is not None:
+            self.platform.admin.start()
 
     def stop_admin(self) -> None:
         if self.platform.admin is not None:

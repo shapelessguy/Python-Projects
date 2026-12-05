@@ -7,10 +7,9 @@ started elevated with the pipe's address and the key, connects to it and does wh
 down it: the platform's own functions, called by name (`serve`). The password is the OS's
 business: CyanManager never sees it.
 
-What the helper starts is fixed when it starts: the programs marked "as administrator" in
-the profiles then. One marked later is started by a new helper, which the OS asks for again:
-whatever reaches CyanManager's API cannot start a program as administrator without the
-password being typed for it.
+The OS asks only when it starts: then it starts any program marked "as administrator"
+(and does the rest) without asking again, until CyanManager stops. If it did not start
+(the prompt refused), what needs it fails, saying so: it is not asked for again meanwhile.
 
 Each platform says what goes through it (`Forwarded`, `AdminLauncher`) and how the helper
 is started elevated (`spawn`).
@@ -23,7 +22,7 @@ import threading
 import time
 from multiprocessing.connection import Client, Connection, Listener
 from pathlib import Path
-from typing import Any, Callable, Iterable, Sequence
+from typing import Any, Callable, Iterable
 
 from cyanmanager.core.models import LaunchSpec
 
@@ -51,27 +50,18 @@ class AdminHelper:
         self._spawn = spawn
         self._set_prompt = set_prompt
         self._conn: Connection | None = None
-        self._allowed: list[LaunchSpec] = []
         self._lock = threading.Lock()           # one call at a time on the pipe
-        self._starting = threading.Lock()
         self.error = ""     # why it is not running, when it did not start
 
     @property
     def running(self) -> bool:
         return self._conn is not None
 
-    def start(self, allowed: Iterable[LaunchSpec]) -> None:
-        """Start it (the OS asks for the password) to start these programs as administrator.
-        Raises if it did not start: refused, or not answered in time."""
-        allowed = [s for s in allowed if s.elevated]
+    def start(self) -> None:
+        """Start it (the OS asks for the password). Raises if it did not start: refused, or
+        not answered in time."""
         if self._conn is not None:
             raise RuntimeError("the admin helper is already running")
-        conn = self._open(allowed)
-        with self._lock:
-            self._conn, self._allowed, self.error = conn, allowed, ""
-        log.info("admin helper running (%d programs it may start)", len(allowed))
-
-    def _open(self, allowed: list[LaunchSpec]) -> Connection:
         key = secrets.token_bytes(32)
         listener = Listener(authkey=key)
         try:
@@ -82,23 +72,9 @@ class AdminHelper:
             raise
         finally:
             listener.close()
-        conn.send({"allowed": allowed})
-        return conn
-
-    def launch(self, spec: LaunchSpec) -> None:
-        """Start this program as administrator. One it was not started for (marked since, or
-        no helper yet): a new helper for it too, the OS asking again; the one running stays
-        until the new one is there (a refused prompt leaves it as it was)."""
-        with self._starting:
-            if self._conn is None or spec not in self._allowed:
-                allowed = [*self._allowed, spec]
-                conn = self._open(allowed)
-                with self._lock:
-                    old, self._conn, self._allowed, self.error = self._conn, conn, allowed, ""
-                if old is not None:
-                    old.close()
-                log.info("admin helper started again, for %s", " ".join(spec.command) or spec.entry)
-        self.call("launch", spec)
+        with self._lock:
+            self._conn, self.error = conn, ""
+        log.info("admin helper running")
 
     def _accept(self, listener: Listener, key: bytes, check: Callable[[], str | None]) -> Connection:
         box: dict[str, Any] = {}
@@ -180,7 +156,7 @@ class AdminLauncher:
 
     def launch(self, spec: LaunchSpec) -> None:
         if spec.elevated:
-            self.helper.launch(spec)
+            self.helper.call("launch", spec)
         else:
             self.local.launch(spec)
 
@@ -191,16 +167,9 @@ class AdminLauncher:
 def serve(address: str, key: str, handlers: dict[str, Callable], launch: Callable[[LaunchSpec], None]) -> None:
     """The helper's life: connect to CyanManager, then do what it asks until it closes the
     pipe. handlers: the functions it may call by name; launch: starts a program as
-    administrator (only those CyanManager listed at the start)."""
+    administrator."""
     conn = Client(address, authkey=bytes.fromhex(key))
-    allowed: Sequence[LaunchSpec] = conn.recv()["allowed"]
-
-    def checked_launch(spec: LaunchSpec) -> None:
-        if spec not in allowed:
-            raise PermissionError(f"{' '.join(spec.command) or spec.entry} was not marked to start as "
-                                  "administrator when this admin helper started")
-        launch(spec)
-    table = {**handlers, "launch": checked_launch}
+    table = {**handlers, "launch": launch}
     while True:
         try:
             name, args, kwargs = conn.recv()

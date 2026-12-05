@@ -94,12 +94,12 @@ class Launcher(Protocol):
 
 class AdminHelper(Protocol):
     """A process of the platform with administrator rights, asked for once (the OS's
-    prompt), that starts the programs marked "as administrator" and does whatever else of
-    the platform needs those rights (on Windows: moving windows, input)."""
+    prompt) when CyanManager starts, that starts the programs marked "as administrator"
+    and does whatever else of the platform needs those rights (on Windows: moving
+    windows, input), without asking again."""
 
-    def start(self, allowed: Sequence[LaunchSpec]) -> None:
-        """Start it (with CyanManager, whether or not any program is marked), to start
-        these programs as administrator; raises if it did not start (the prompt refused...)."""
+    def start(self) -> None:
+        """Start it; raises if it did not start (the prompt refused...)."""
         ...
 
     def stop(self) -> None: ...
